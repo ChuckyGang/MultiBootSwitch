@@ -157,7 +157,7 @@ static void ensure_ram_t(void) {
 		AssignLock((CONST_STRPTR)"T", lock);
 }
 
-static void switch_to(const char *boot, BOOL assignDH0) {
+static void switch_to(const char *boot) {
 	char target[MULTIBOOT_NAME_LEN + 1];
 	int i = 0;
 
@@ -195,25 +195,31 @@ static void switch_to(const char *boot, BOOL assignDH0) {
 		}
 	}
 
-	/* Unlike the other names above (which were already plain logical
-	 * assigns, freely reassignable), "DH0" is a real device-class DOS
-	 * entry -- AssignLock() refuses to silently shadow that (confirmed
-	 * via a live DOS-list dump during testing: fs-uae/uaehf.device
-	 * registers both a DEVICE entry per hard_drive_N, e.g. "DH1", and a
-	 * separate VOLUME entry for its label, e.g. "WB32" -- Workbench's
-	 * icons come from the volume-class entry, matching what
-	 * MB_UnmountDevice searches). Remove the conflicting device entry
-	 * first (declines gracefully if busy, same as any other
-	 * MB_UnmountDevice call), matching the proven hand-written
-	 * "Assign DH0: SYS:" technique this project replaces.
-	 *
-	 * Opt-in per rule/DEFAULT via ASSIGN=DH0 -- this used to happen
-	 * unconditionally for every switch, but not every deployment wants
-	 * DH0: pointed at the boot target, so it's config-driven now. */
-	if (assignDH0) {
-		MB_UnmountDevice("DH0");
-		assign_to("DH0", "SYS:");
-	}
+}
+
+/* Unlike the other names in switch_to() (which were already plain
+ * logical assigns, freely reassignable), "DH0" is a real device-class DOS
+ * entry -- AssignLock() refuses to silently shadow that (confirmed via a
+ * live DOS-list dump during testing: fs-uae/uaehf.device registers both a
+ * DEVICE entry per hard_drive_N, e.g. "DH1", and a separate VOLUME entry
+ * for its label, e.g. "WB32" -- Workbench's icons come from the
+ * volume-class entry, matching what MB_UnmountDevice searches). Remove
+ * the conflicting device entry first (declines gracefully if busy, same
+ * as any other MB_UnmountDevice call), matching the proven hand-written
+ * "Assign DH0: SYS:" technique this project replaces.
+ *
+ * Opt-in per rule/DEFAULT via ASSIGN=DH0 -- this used to happen
+ * unconditionally for every switch, but not every deployment wants DH0:
+ * pointed at the boot target, so it's config-driven now.
+ *
+ * Deliberately NOT part of switch_to(): switch_to() is skipped entirely
+ * when we're already on the matched/DEFAULT target (nothing to
+ * reassign), but DH0: isn't something Kickstart's own RDB boot-priority
+ * process sets up on its own the way SYS: is -- it needs this to run
+ * every time ASSIGN=DH0 applies, whether or not switch_to() ran. */
+static void assign_dh0(void) {
+	MB_UnmountDevice("DH0");
+	assign_to("DH0", "SYS:");
 }
 
 int main(void) {
@@ -277,7 +283,10 @@ int main(void) {
 		BOOL alreadyThere = curVolume[0] && names_match(curVolume, targetBoot);
 
 		if (!alreadyThere)
-			switch_to(targetBoot, assignDH0);
+			switch_to(targetBoot);
+
+		if (assignDH0)
+			assign_dh0();
 
 		for (h = 0; h < hideCount; h++) {
 			if (!is_protected(hideList[h]))

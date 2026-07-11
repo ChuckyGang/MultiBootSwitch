@@ -43,21 +43,24 @@ LoadWB, etc.) continuing right after it. At startup it:
 2. Evaluates rules top-to-bottom; first match wins.
 3. Checks whether the matched (or `DEFAULT`) target is the partition
    *already running* (via `NameFromLock` on `SYS:`, before any changes).
-   If so, does nothing at all and returns immediately — letting the
-   calling Startup-Sequence continue with its own next lines, exactly
-   like the original hand-written "stay put" case (a plain fallthrough,
-   no re-`Execute`). This is what makes the first form above safe: without
-   it, a real-OS partition whose own Startup-Sequence starts with
-   `SYS:C/MultiBoot` would recurse into itself forever the moment a rule
-   resolved to "stay here."
+   If so, **skips the `SYS:`/`C:`/`S:`/etc reassign and the chaining
+   `Execute` below** — letting the calling Startup-Sequence continue with
+   its own next lines, exactly like the original hand-written "stay put"
+   case (a plain fallthrough, no re-`Execute`). This is what makes the
+   first form above safe: without it, a real-OS partition whose own
+   Startup-Sequence starts with `SYS:C/MultiBoot` would recurse into
+   itself forever the moment a rule resolved to "stay here." `HIDE=` and
+   `ASSIGN=DH0` still apply even in this case, though (see below) — they
+   aren't things Kickstart's own boot process sets up on its own just
+   because you're already on the right partition.
 4. Otherwise: `AssignLock()`-switches `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
-   `Fonts:`/`L:` to the target partition (plus `DH0:` too if the matched
-   rule/`DEFAULT` has `ASSIGN=DH0` — see the config section below),
-   establishes `T: RAM:T` (see below), removes any partitions listed in
-   that rule's `HIDE=` from the DOS device list for this session
-   (reappears on the next real reboot), then chains to
-   `S:Startup-Sequence` (now the target's own) to continue booting into
-   it.
+   `Fonts:`/`L:` to the target partition, establishes `T: RAM:T` (see
+   below), then chains to `S:Startup-Sequence` (now the target's own) to
+   continue booting into it.
+5. Regardless of step 3/4: reassigns `DH0:` to the target if the matched
+   rule/`DEFAULT` has `ASSIGN=DH0` (see the config section below), and
+   removes any partitions listed in that rule's `HIDE=` from the DOS
+   device list for this session (reappears on the next real reboot).
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
