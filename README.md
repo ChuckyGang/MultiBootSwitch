@@ -1,5 +1,14 @@
 # MultiBoot
 
+> *"Vibecoded software might be argued with, but this is an experiment in
+> what AI-assisted development can produce when given a clear goal and a
+> demanding user."*
+
+**Director:** John Hertell — john(at)hertell.nu
+**Code:** Claude Code (Anthropic)
+
+---
+
 Config-driven AmigaOS partition switcher. Cloned from the
 [BartTemp](/home/john/Documents/Code/BartTemp) template (Bartman/Abyss ELF
 toolchain, `m68k-amiga-elf-gcc`, `-nostdlib`, ELF + elf2hunk).
@@ -206,3 +215,18 @@ fs-uae test/multiboot-selftarget.fs-uae
   the BartTemp template (see that project's own README for details on the
   toolchain setup itself and the machine-wide Bartman `bin/dh0` merge that
   makes F5 debugging work against a real environment).
+
+## A Note on Vibecoding
+
+This project was developed through AI-assisted ("vibecoded")
+collaboration — the architecture, decisions, and direction came from a
+human; the implementation was written by an AI. Whether that makes the
+software more or less trustworthy is a fair question. The answer offered
+here is: judge it by what it does, read the source if you want, and always
+keep a backup before letting anything touch your boot partitions.
+
+---
+
+## License
+
+MIT License
