@@ -101,5 +101,5 @@ jobs:
           gh release create latest \
             --title "MultiBoot ${{ steps.date.outputs.DATE }}" \
             --notes "Automated build from commit \`${{ github.sha }}\`." \
-            --prerelease \
+            --latest \
             "MultiBoot-${{ steps.date.outputs.DATE }}.lha"
