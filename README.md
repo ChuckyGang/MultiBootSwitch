@@ -22,6 +22,13 @@ a feature the hand-written version didn't have: hiding the partition(s)
 *not* chosen from the DOS device list for that session, so they don't
 clutter Workbench.
 
+## Usage
+
+Running `MultiBoot ?` from a CLI prints copyright info and the build
+date/time, then exits immediately — no config is loaded, nothing is
+switched or hidden. Useful for checking which build is actually installed
+on a given machine.
+
 ## How it works
 
 `SYS:C/MultiBoot` needs to be a line in the boot partition's
