@@ -33,7 +33,7 @@ struct MB_Config {
 	unsigned char protectCount;
 };
 
-/* Reads and parses "SYS:MultiBoot.cfg". Leaves config->ruleCount==0 and
+/* Reads and parses "SYS:S/MultiBoot.cfg". Leaves config->ruleCount==0 and
  * hasDefault==0 if the file is missing/empty -- caller must treat that as
  * "do nothing, chain straight through" per the fail-safe design (a config
  * problem must never break the boot). Returns FALSE if the file could not
