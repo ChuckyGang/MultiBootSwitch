@@ -111,6 +111,17 @@ PROTECT=WB32,MASTER
     bumps the revision, not the major version — collapsing to the major
     version alone would make "upgraded" and "stock" indistinguishable.
     Generalizes "scsi.device version" to any device.
+    - A 1-2 digit `VALUE=` (e.g. `VALUE=41`) is auto-scaled to
+      `major*1000` (revision 0) as a convenience for whole-major-version
+      comparisons, e.g. "is this a 41.x device or newer" (a different
+      chipset/driver generation entirely). A 3+ digit `VALUE=` is always
+      taken literally, never reinterpreted — there's no digit-count rule
+      that could safely guess intent past that point. **This does not
+      help pin an exact revision threshold**: `COMPARE=GT VALUE=40`
+      auto-scales to `40000`, which a stock 40.12 device (`40012`) still
+      satisfies. To detect "newer than my specific stock revision", type
+      the full combined number (e.g. `VALUE=40012`), not the bare major
+      version.
 - `HIDE=` is a comma-separated list of volume names to remove from the DOS
   device list after switching (optional, per-rule) — reappears on the
   next real reboot. Deliberately does **not** ask permission via
