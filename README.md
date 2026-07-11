@@ -21,7 +21,7 @@ partition with nothing else on it), **or the first line of a real OS
 partition's own Startup-Sequence**, with normal boot content (SetPatch,
 LoadWB, etc.) continuing right after it. At startup it:
 
-1. Reads `SYS:MultiBoot.cfg` (always resolvable — `SYS:` is established by
+1. Reads `SYS:S/MultiBoot.cfg` (always resolvable — `SYS:` is established by
    Kickstart's own RDB boot-priority scan before any Startup-Sequence
    runs).
 2. Evaluates rules top-to-bottom; first match wins.
@@ -43,12 +43,12 @@ LoadWB, etc.) continuing right after it. At startup it:
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
-config problem must never break the boot. If `SYS:MultiBoot.cfg` couldn't
+config problem must never break the boot. If `SYS:S/MultiBoot.cfg` couldn't
 be opened at all (as opposed to existing but being empty), it prints
-`MultiBoot: SYS:MultiBoot.cfg not found -- no boot switch applied` so a
+`MultiBoot: SYS:S/MultiBoot.cfg not found -- no boot switch applied` so a
 setup mistake is visible rather than silently doing nothing.
 
-## Config file: `SYS:MultiBoot.cfg`
+## Config file: `SYS:S/MultiBoot.cfg`
 
 ```
 ; MultiBoot.cfg - rules evaluated top-to-bottom, first match wins
@@ -131,7 +131,7 @@ itself to be present in whichever `C:` is active to interpret a script,
 which minimal fixtures don't have without copying in most of a real
 install anyway).
 
-Config file lives at `test/master/MultiBoot.cfg` — exercises a
+Config file lives at `test/master/s/MultiBoot.cfg` — exercises a
 multi-condition `AND` rule (`CHECK=CPU COMPARE=GE VALUE=20 AND
 CHECK=EXEC COMPARE=GE VALUE=47`, confirmed matching in both directions:
 correctly rejected with `kick31.rom` since only the CPU half is true, and

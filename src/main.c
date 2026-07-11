@@ -10,7 +10,7 @@
  * This matches the original hand-written technique's "stay put" case
  * (a plain fallthrough, no re-Execute).
  *
- * Reads SYS:MultiBoot.cfg, evaluates its rules against detected system
+ * Reads SYS:S/MultiBoot.cfg, evaluates its rules against detected system
  * properties (currently just exec.library version -- see
  * src/config.c's check dispatch table for adding more later). If the
  * matched (or DEFAULT) target is a *different* partition than the one
@@ -161,7 +161,7 @@ int main(void) {
 		/* Missing config is a setup mistake, not a normal "stay put" case
 		 * -- make it visible rather than silently doing nothing, so it
 		 * doesn't look like the tool just isn't working. */
-		Printf("MultiBoot: SYS:MultiBoot.cfg not found -- no boot switch applied\n");
+		Printf("MultiBoot: SYS:S/MultiBoot.cfg not found -- no boot switch applied\n");
 	}
 	rule = MB_MatchRule(&config);
 

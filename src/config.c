@@ -232,7 +232,7 @@ BOOL MB_LoadConfig(struct MB_Config *config) {
 	config->defaultBoot[0] = '\0';
 	config->protectCount = 0;
 
-	fh = Open((CONST_STRPTR)"SYS:MultiBoot.cfg", MODE_OLDFILE);
+	fh = Open((CONST_STRPTR)"SYS:S/MultiBoot.cfg", MODE_OLDFILE);
 	if (!fh)
 		return FALSE;
 
