@@ -93,7 +93,6 @@ static BOOL assign_to(const char *name, const char *target) {
 static void switch_to(const char *boot) {
 	char target[MULTIBOOT_NAME_LEN + 1];
 	int i = 0;
-	BPTR newdir;
 
 	while (boot[i] && i < MULTIBOOT_NAME_LEN - 1) { target[i] = boot[i]; i++; }
 	target[i++] = ':';
@@ -107,14 +106,26 @@ static void switch_to(const char *boot) {
 	assign_to("Fonts", "SYS:Fonts");
 	assign_to("L", "SYS:L");
 
-	/* Move our own current directory off the old partition before trying
-	 * to shadow/hide it below -- our own CLI process still holding a
-	 * directory lock there is one plausible reason a handler could
-	 * legitimately consider it busy. One-way switch, so the old lock is
-	 * deliberately never restored/freed. */
-	newdir = Lock((CONST_STRPTR)target, ACCESS_READ);
-	if (newdir)
-		CurrentDir(newdir);
+	/* Move our own current directory to RAM: before trying to shadow/hide
+	 * the old partition below -- our own CLI process still holding a
+	 * directory lock on it is one real, legitimate reason a handler would
+	 * consider it busy. RAM: is never something we'd need to hide, so
+	 * there's no equivalent concern moving there.
+	 *
+	 * CurrentDir() returns the PREVIOUS lock, transferring ownership to
+	 * us -- discarding that return value (as this code used to) leaks a
+	 * real outstanding lock on whatever partition we just left, which is
+	 * likely the actual reason HIDE= was failing on real hardware even
+	 * after this same fix was tried against the wrong target. Must
+	 * UnLock() it explicitly. */
+	{
+		BPTR ramdir = Lock((CONST_STRPTR)"RAM:", ACCESS_READ);
+		if (ramdir) {
+			BPTR olddir = CurrentDir(ramdir);
+			if (olddir)
+				UnLock(olddir);
+		}
+	}
 
 	/* Unlike the other names above (which were already plain logical
 	 * assigns, freely reassignable), "DH0" is a real device-class DOS
@@ -171,6 +182,8 @@ int main(void) {
 			hideList[hideCount++] = rule->hide[h];
 	} else if (config.hasDefault) {
 		targetBoot = config.defaultBoot;
+		for (h = 0; h < config.defaultHideCount; h++)
+			hideList[hideCount++] = config.defaultHide[h];
 	}
 	/* else: no config / no match / no default -- nothing to do. */
 
@@ -184,6 +197,11 @@ int main(void) {
 			if (!is_protected(hideList[h]))
 				MB_UnmountDevice(hideList[h]);
 		}
+
+		/* TEMPORARY: give the diagnostic prints above time to be read
+		 * before the screen gets taken over by the chained boot below.
+		 * Remove once the real-hardware HIDE= failure is diagnosed. */
+		Delay(150);
 
 		if (!alreadyThere) {
 			/* Execute() (unlike Kickstart's own special boot-time

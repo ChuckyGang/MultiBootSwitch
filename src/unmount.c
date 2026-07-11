@@ -31,6 +31,7 @@
 BOOL MB_UnmountDevice(const char *name) {
 	struct DosList *dl, *de;
 	struct MsgPort *task = NULL;
+	BOOL diePkt = TRUE;
 
 	if (!name || !name[0])
 		return FALSE;
@@ -40,6 +41,20 @@ BOOL MB_UnmountDevice(const char *name) {
 	de = FindDosEntry(dl, (CONST_STRPTR)name, MB_DOSLIST_CLASSES);
 	if (de) task = de->dol_Task;
 	UnLockDosList(MB_DOSLIST_CLASSES | LDF_READ);
+
+	/* TEMPORARY diagnostic -- remove once the real-hardware HIDE= failure
+	 * is diagnosed. Prints directly to the CLI screen. Uses VPrintf (an
+	 * explicit argument array), not vararg Printf(fmt, ...) -- this
+	 * project builds with -DNO_INLINE_STDARG, so a real vararg call
+	 * wouldn't marshal correctly into dos.library's calling convention. */
+	{
+		ULONG args[3];
+		args[0] = (ULONG)name;
+		args[1] = (ULONG)(de != 0);
+		args[2] = (ULONG)(task != 0);
+		VPrintf((CONST_STRPTR)"MB_UnmountDevice(%s): found=%ld task=%ld\n", args);
+	}
+
 	if (!de)
 		return TRUE; /* not mounted -- nothing to do */
 
@@ -47,7 +62,12 @@ BOOL MB_UnmountDevice(const char *name) {
 	 * the volume is in use (open files/locks), which keeps us from
 	 * yanking a busy device out from under something. */
 	if (task) {
-		if (!DoPkt(task, ACTION_DIE, 0, 0, 0, 0, 0))
+		ULONG args[2];
+		diePkt = DoPkt(task, ACTION_DIE, 0, 0, 0, 0, 0);
+		args[0] = (ULONG)name;
+		args[1] = (ULONG)diePkt;
+		VPrintf((CONST_STRPTR)"MB_UnmountDevice(%s): DoPkt ACTION_DIE=%ld\n", args);
+		if (!diePkt)
 			return FALSE;
 	}
 
