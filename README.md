@@ -51,11 +51,11 @@ LoadWB, etc.) continuing right after it. At startup it:
    `SYS:C/MultiBoot` would recurse into itself forever the moment a rule
    resolved to "stay here."
 4. Otherwise: `AssignLock()`-switches `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
-   `Fonts:`/`L:`/`DH0:` to the target partition, removes any partitions
-   listed in that rule's `HIDE=` from the DOS device list for this session
-   (reappears on the next real reboot), then chains to
-   `S:Startup-Sequence` (now the target's own) to continue booting into
-   it.
+   `Fonts:`/`L:`/`DH0:` to the target partition, establishes `T: RAM:T`
+   (see below), removes any partitions listed in that rule's `HIDE=` from
+   the DOS device list for this session (reappears on the next real
+   reboot), then chains to `S:Startup-Sequence` (now the target's own) to
+   continue booting into it.
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
@@ -171,6 +171,18 @@ separate project later if it turns out to be worth it.
 - Assign set matches the proven hand-written technique exactly
   (`SYS/C/S/Libs/Devs/Fonts/L/DH0`) — not extended to `Locale:`/`Classes:`/
   `Prefs:` etc, per explicit decision.
+- **`T:` is explicitly (re-)assigned to `RAM:T` during a switch** (creating
+  the directory first if needed) — a normal Startup-Sequence's own early
+  lines (typically `Assign T: RAM:T` near the top) would establish this
+  before anything needs it, but MultiBoot *is* that early part of the
+  chain now, so nothing else does. Confirmed on real hardware: booting a
+  simple baseline target (no nested `Execute` of its own) never exercised
+  this, but switching into a real AmigaOS 3.9 install did, failing with
+  `EXECUTE: Can't open T:Command-N-TM ... object not found` the moment its
+  own Startup-Sequence reached a nested `Execute` call, since `T:` had
+  never been assigned. Only `T:` is handled this way for now — no other
+  gap like this has been observed, so nothing else (e.g. `ENV:`) is
+  preemptively "fixed" without a concrete case showing it's needed.
 
 ## Testing
 
