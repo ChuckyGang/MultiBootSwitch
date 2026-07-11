@@ -42,8 +42,11 @@ LoadWB, etc.) continuing right after it. At startup it:
    it.
 
 If the config is missing/unparseable or nothing matches (and there's no
-`DEFAULT`), nothing happens at all — a config problem must never break the
-boot.
+`DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
+config problem must never break the boot. If `SYS:MultiBoot.cfg` couldn't
+be opened at all (as opposed to existing but being empty), it prints
+`MultiBoot: SYS:MultiBoot.cfg not found -- no boot switch applied` so a
+setup mistake is visible rather than silently doing nothing.
 
 ## Config file: `SYS:MultiBoot.cfg`
 

@@ -157,7 +157,12 @@ int main(void) {
 		}
 	}
 
-	MB_LoadConfig(&config);
+	if (!MB_LoadConfig(&config)) {
+		/* Missing config is a setup mistake, not a normal "stay put" case
+		 * -- make it visible rather than silently doing nothing, so it
+		 * doesn't look like the tool just isn't working. */
+		Printf("MultiBoot: SYS:MultiBoot.cfg not found -- no boot switch applied\n");
+	}
 	rule = MB_MatchRule(&config);
 
 	if (rule) {
