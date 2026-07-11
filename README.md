@@ -89,8 +89,15 @@ PROTECT=WB32,MASTER
     including kickstart-switch/multi-controller setups.
   - `CHECK=DEVVER PARAM=<name>` — the named device's library version if
     it opens, else 0. Generalizes "scsi.device version" to any device.
-- `HIDE=` is a comma-separated list of volume names to remove from the DOS
-  device list after switching (optional, per-rule).
+- `HIDE=` is a comma-separated list of volume names to hide from Workbench
+  after switching (optional, per-rule). Implemented via `Inhibit()`
+  (marks the device "not ready", same mechanism an empty floppy drive
+  uses to show no icon) rather than a true unmount — real-hardware
+  testing found the true-unmount route (`ACTION_DIE`/`RemDosEntry`)
+  genuinely, persistently declining for reasons never identified, and a
+  cosmetic "don't clutter the desktop" need doesn't actually require a
+  true unmount anyway. The device is still fully there, just not shown;
+  it becomes visible again on the next real reboot.
 - `PROTECT=name1,name2` (top-level, not per-rule) — these are **never**
   auto-hidden by any rule's `HIDE=`, regardless of which rule matches. A
   persistent safety net independent of any single rule's config, so a
@@ -111,20 +118,18 @@ separate project later if it turns out to be worth it.
   (opens `scsi.device` successfully under fs-uae's emulated SCSI), but
   real hardware-varying scenarios (kickstart-switch, swapping controllers)
   need the user's own multi-machine/Amiberry testing to fully confirm.
-- **The `DH0:` shadow-assign and `HIDE=` removal both rely on
-  `ACTION_DIE`** (via `DoPkt`) declining gracefully if a volume is
-  genuinely busy (adapted from DiskPart's proven `UnmountDevice()`,
-  `/home/john/Documents/Code/DiskPart/src/quickformat.c:287-326`). This
-  project's own `test/` fixture uses fs-uae directory-mounted
-  (`uaehf.device`) volumes, which do not appear to honor `ACTION_DIE`
-  correctly (always reports busy) — confirmed by temporarily bypassing the
-  check, which then worked cleanly. Real RDB-partition filesystem handlers
-  (FastFileSystem, PFS3, etc. — the actual target environment) implement
-  it properly, so the safety check is kept as-is in the shipped code; it
-  just can't be fully exercised by this project's own automated test.
-  **Verify `HIDE=` end-to-end against a real/RDB-based setup** (e.g. the
-  user's own Amiberry test with real partition images) before relying on
-  it in a real environment.
+- **The `DH0:` shadow-assign (internal, used during a partition switch,
+  not the user-facing `HIDE=`) still relies on `ACTION_DIE`** (via
+  `DoPkt`) declining gracefully if busy (adapted from DiskPart's proven
+  `UnmountDevice()`, `/home/john/Documents/Code/DiskPart/src/quickformat.c:287-326`).
+  Confirmed on real Amiberry hardware that a *different* volume's
+  `ACTION_DIE` can persistently decline for reasons never identified (not
+  just fs-uae's always-busy emulation quirk) — retried 5x with delays,
+  declined identically every time. `HIDE=`/`PROTECT=` no longer go through
+  this path at all (see `MB_HideDevice()`/`Inhibit()` above), but `DH0:`
+  shadowing still does, so it could in principle hit the same issue —
+  not yet observed in practice, but worth knowing if `DH0:` reassignment
+  ever silently fails on a real system.
 - Assign set matches the proven hand-written technique exactly
   (`SYS/C/S/Libs/Devs/Fonts/L/DH0`) — not extended to `Locale:`/`Classes:`/
   `Prefs:` etc, per explicit decision.

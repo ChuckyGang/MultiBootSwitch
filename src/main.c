@@ -195,13 +195,8 @@ int main(void) {
 
 		for (h = 0; h < hideCount; h++) {
 			if (!is_protected(hideList[h]))
-				MB_UnmountDevice(hideList[h]);
+				MB_HideDevice(hideList[h]);
 		}
-
-		/* TEMPORARY: give the diagnostic prints above time to be read
-		 * before the screen gets taken over by the chained boot below.
-		 * Remove once the real-hardware HIDE= failure is diagnosed. */
-		Delay(150);
 
 		if (!alreadyThere) {
 			/* Execute() (unlike Kickstart's own special boot-time
