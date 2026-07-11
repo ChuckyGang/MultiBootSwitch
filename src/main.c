@@ -79,6 +79,35 @@ static BOOL is_protected(const char *name) {
 	return FALSE;
 }
 
+/* Build date/time baked in at compile time via string literal
+ * concatenation -- kept as a single zero-argument Printf() call (see
+ * print_version() below), not a %s substitution, since vararg Printf()
+ * calls with actual arguments were found to not marshal correctly under
+ * this toolchain's -DNO_INLINE_STDARG build (see README/memory notes);
+ * zero-arg Printf() of a plain string is unaffected and was already used
+ * elsewhere in this file (the missing-config message below). */
+#define MB_VERSION_LINE "MultiBoot -- built " __DATE__ " " __TIME__ "\n"
+
+/* GetArgStr() isn't in this SDK's auto-generated clib/dos_protos.h, but
+ * it IS a real, callable macro in inline/dos.h (which <proto/dos.h>
+ * already pulls in) -- confirmed present before using it, same pattern
+ * as Inhibit() elsewhere in this project. Returns the raw text typed
+ * after the command name at the CLI (empty string if none, e.g. when
+ * run unattended from a Startup-Sequence). */
+static BOOL wants_version(void) {
+	STRPTR args = GetArgStr();
+	while (*args == ' ' || *args == '\t')
+		args++;
+	return args[0] == '?';
+}
+
+static void print_version(void) {
+	Printf(MB_VERSION_LINE);
+	Printf("Config-driven AmigaOS partition switcher\n");
+	Printf("Copyright (c) 2026 John Hertell -- MIT License\n");
+	Printf("Code by Claude (Anthropic) -- github.com/ChuckyGang/MultiBoot\n");
+}
+
 static BOOL assign_to(const char *name, const char *target) {
 	BPTR lock = Lock((CONST_STRPTR)target, ACCESS_READ);
 	if (!lock)
@@ -155,6 +184,15 @@ int main(void) {
 	DOSBase = (struct DosLibrary *)OpenLibrary("dos.library", 37);
 	if (!DOSBase)
 		return RETURN_FAIL;
+
+	/* "MultiBoot ?" prints copyright/build info and does nothing else --
+	 * no config load, no switching, no side effects at all. Checked
+	 * before anything else in main() specifically to guarantee that. */
+	if (wants_version()) {
+		print_version();
+		CloseLibrary((struct Library *)DOSBase);
+		return RETURN_OK;
+	}
 
 	/* What partition are we actually running from right now? Needed to
 	 * detect "the matched target is where we already are" before doing
