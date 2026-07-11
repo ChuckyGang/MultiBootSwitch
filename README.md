@@ -76,7 +76,7 @@ config problem must never break the boot. But it's also never *silent*:
 
 ```
 ; MultiBoot.cfg - rules evaluated top-to-bottom, first match wins
-RULE CHECK=CPU COMPARE=GE VALUE=30 AND CHECK=DEVVER PARAM=scsi.device COMPARE=GE VALUE=40 BOOT=FastSCSI HIDE=Old
+RULE CHECK=CPU COMPARE=GE VALUE=30 AND CHECK=DEVVER PARAM=scsi.device COMPARE=GT VALUE=40012 BOOT=FastSCSI HIDE=Old
 RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31
 RULE CHECK=EXEC COMPARE=LT VALUE=47 BOOT=WB31 HIDE=WB32
 DEFAULT BOOT=WB32
@@ -103,8 +103,14 @@ PROTECT=WB32,MASTER
     hardcoded to SCSI — e.g. `gvpscsi.device`, `ncr.device`) opens
     successfully, else 0. For detecting specific hardware/controllers,
     including kickstart-switch/multi-controller setups.
-  - `CHECK=DEVVER PARAM=<name>` — the named device's library version if
-    it opens, else 0. Generalizes "scsi.device version" to any device.
+  - `CHECK=DEVVER PARAM=<name>` — the named device's version as
+    `major*1000+revision` if it opens, else 0 (e.g. a device reporting
+    40.12 gives `40012`) — **not the same scale as `CHECK=EXEC`/`CHECK=CPU`**,
+    which are plain major-version ordinals. This finer scale matters
+    because a driver update (e.g. a newer scsi.device) commonly only
+    bumps the revision, not the major version — collapsing to the major
+    version alone would make "upgraded" and "stock" indistinguishable.
+    Generalizes "scsi.device version" to any device.
 - `HIDE=` is a comma-separated list of volume names to remove from the DOS
   device list after switching (optional, per-rule) — reappears on the
   next real reboot. Deliberately does **not** ask permission via
