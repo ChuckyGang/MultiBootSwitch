@@ -146,7 +146,19 @@ static unsigned long check_ram(const char *param) {
 }
 
 /* Shared by CHECK=DEVICE and CHECK=DEVVER: opens the named device just
- * long enough to read its library version, then closes it again. */
+ * long enough to read its library version, then closes it again.
+ *
+ * *outVersion (when requested) is major*1000 + minor, e.g. a device
+ * reporting 40.12 (lib_Version=40, lib_Revision=12) yields 40012 -- NOT
+ * the same scale as CHECK=EXEC/CHECK=CPU, which are plain major-version
+ * ordinals (40, 47, ...). Real-world device version bumps (e.g. an
+ * updated scsi.device shipped as a driver patch, no Kickstart change)
+ * routinely only move the revision, not the major version -- collapsing
+ * to lib_Version alone (as this used to do) would make "installed a
+ * newer scsi.device" and "same stock scsi.device" indistinguishable
+ * whenever the major version didn't also change. Revisions are always
+ * well under 1000 in practice, so this never overflows into the next
+ * major version's range. */
 static BOOL open_device_get_version(const char *name, unsigned long *outVersion) {
 	struct MsgPort *port;
 	struct IOStdReq *req;
@@ -159,8 +171,11 @@ static BOOL open_device_get_version(const char *name, unsigned long *outVersion)
 	req = (struct IOStdReq *)CreateIORequest(port, sizeof(struct IOStdReq));
 	if (req) {
 		if (OpenDevice((CONST_STRPTR)name, 0, (struct IORequest *)req, 0) == 0) {
-			if (outVersion)
-				*outVersion = req->io_Device->dd_Library.lib_Version;
+			if (outVersion) {
+				struct Library *lib = &req->io_Device->dd_Library;
+				*outVersion = (unsigned long)lib->lib_Version * 1000
+				            + (unsigned long)lib->lib_Revision;
+			}
 			CloseDevice((struct IORequest *)req);
 			ok = TRUE;
 		}
@@ -176,8 +191,9 @@ static unsigned long check_device_present(const char *param) {
 	return open_device_get_version(param, 0) ? 1 : 0;
 }
 
-/* The named device's (PARAM=) library version, or 0 if it doesn't open --
- * generalizes "scsi.device version" to any device by name. */
+/* The named device's (PARAM=) version as major*1000+revision, or 0 if it
+ * doesn't open -- generalizes "scsi.device version" to any device by
+ * name. See open_device_get_version() above for the value scale. */
 static unsigned long check_device_version(const char *param) {
 	unsigned long v = 0;
 	open_device_get_version(param, &v);
