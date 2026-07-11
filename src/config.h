@@ -14,6 +14,7 @@ struct MB_Condition {
 	char param[MULTIBOOT_NAME_LEN];      /* optional; DEVICE/DEVVER use this for a device name */
 	enum MB_Compare compare;             /* defaults to MB_EQ if omitted in the config */
 	unsigned long value;                 /* defaults to 1 if omitted in the config */
+	unsigned char valueDigits;           /* digit count of VALUE= as typed; see config.c's DEVVER auto-scale */
 };
 
 struct MB_Rule {

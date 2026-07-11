@@ -238,6 +238,30 @@ static void reset_condition(struct MB_Condition *c) {
 	c->param[0] = '\0';
 	c->compare = MB_EQ;  /* boolean-style checks (DEVICE) read naturally without spelling out COMPARE=EQ VALUE=1 */
 	c->value = 1;
+	c->valueDigits = 0;
+}
+
+static int digit_count(const char *s) {
+	int n = 0;
+	while (s[n] >= '0' && s[n] <= '9') n++;
+	return n;
+}
+
+/* CHECK=DEVVER's value scale is major*1000+revision (see
+ * check_device_version()), not the plain major-version ordinal used by
+ * every other CHECK=. Typing the full 5-digit combined number (e.g.
+ * 40012 for 40.12) is precise but easy to get wrong by a digit. As a
+ * convenience -- but ONLY when unambiguous -- a VALUE= typed with 1-2
+ * digits is a bare major version with no revision opinion, so it's
+ * auto-scaled to major*1000 (e.g. VALUE=41 means "any 41.x", not
+ * "video-revision 41"). 3+ digits is always taken literally as the full
+ * combined number, never reinterpreted -- there is no length-based rule
+ * that could disambiguate a 3+ digit value, so guessing there would risk
+ * silently comparing against the wrong threshold instead of the
+ * explicit number the user actually typed. */
+static void apply_devver_scale(struct MB_Condition *cond) {
+	if (ci_eq(cond->check, "DEVVER") && cond->valueDigits >= 1 && cond->valueDigits <= 2)
+		cond->value *= 1000;
 }
 
 static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum) {
@@ -288,7 +312,7 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 
 		if (ci_eq(kv, "CHECK")) copy_field(cond->check, sizeof(cond->check), eq + 1);
 		else if (ci_eq(kv, "COMPARE")) cond->compare = parse_compare(eq + 1);
-		else if (ci_eq(kv, "VALUE")) cond->value = parse_ulong(eq + 1);
+		else if (ci_eq(kv, "VALUE")) { cond->value = parse_ulong(eq + 1); cond->valueDigits = (unsigned char)digit_count(eq + 1); }
 		else if (ci_eq(kv, "PARAM")) copy_field(cond->param, sizeof(cond->param), eq + 1);
 		else if (ci_eq(kv, "BOOT")) copy_field(rule->boot, sizeof(rule->boot), eq + 1);
 		else if (ci_eq(kv, "HIDE")) parse_comma_list(rule->hide, &rule->hideCount, MULTIBOOT_HIDE_MAX, eq + 1);
@@ -313,6 +337,7 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 	for (c = 0; c < rule->conditionCount; c++) {
 		if (!is_known_check(rule->conditions[c].check))
 			mb_error(lineNum, "unknown CHECK= name (this condition can never match)");
+		apply_devver_scale(&rule->conditions[c]);
 	}
 
 	config->ruleCount++;
