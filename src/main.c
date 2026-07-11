@@ -157,7 +157,7 @@ static void ensure_ram_t(void) {
 		AssignLock((CONST_STRPTR)"T", lock);
 }
 
-static void switch_to(const char *boot) {
+static void switch_to(const char *boot, BOOL assignDH0) {
 	char target[MULTIBOOT_NAME_LEN + 1];
 	int i = 0;
 
@@ -205,9 +205,15 @@ static void switch_to(const char *boot) {
 	 * MB_UnmountDevice searches). Remove the conflicting device entry
 	 * first (declines gracefully if busy, same as any other
 	 * MB_UnmountDevice call), matching the proven hand-written
-	 * "Assign DH0: SYS:" technique this project replaces. */
-	MB_UnmountDevice("DH0");
-	assign_to("DH0", "SYS:");
+	 * "Assign DH0: SYS:" technique this project replaces.
+	 *
+	 * Opt-in per rule/DEFAULT via ASSIGN=DH0 -- this used to happen
+	 * unconditionally for every switch, but not every deployment wants
+	 * DH0: pointed at the boot target, so it's config-driven now. */
+	if (assignDH0) {
+		MB_UnmountDevice("DH0");
+		assign_to("DH0", "SYS:");
+	}
 }
 
 int main(void) {
@@ -215,6 +221,7 @@ int main(void) {
 	const char *targetBoot = 0;
 	const char *hideList[MULTIBOOT_HIDE_MAX];
 	unsigned char hideCount = 0;
+	BOOL assignDH0 = FALSE;
 	char curVolume[MULTIBOOT_NAME_LEN + 2];
 	unsigned char h;
 
@@ -257,10 +264,12 @@ int main(void) {
 		targetBoot = rule->boot;
 		for (h = 0; h < rule->hideCount; h++)
 			hideList[hideCount++] = rule->hide[h];
+		assignDH0 = rule->assignDH0;
 	} else if (config.hasDefault) {
 		targetBoot = config.defaultBoot;
 		for (h = 0; h < config.defaultHideCount; h++)
 			hideList[hideCount++] = config.defaultHide[h];
+		assignDH0 = config.defaultAssignDH0;
 	}
 	/* else: no config / no match / no default -- nothing to do. */
 
@@ -268,7 +277,7 @@ int main(void) {
 		BOOL alreadyThere = curVolume[0] && names_match(curVolume, targetBoot);
 
 		if (!alreadyThere)
-			switch_to(targetBoot);
+			switch_to(targetBoot, assignDH0);
 
 		for (h = 0; h < hideCount; h++) {
 			if (!is_protected(hideList[h]))

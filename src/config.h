@@ -23,6 +23,7 @@ struct MB_Rule {
 	char boot[MULTIBOOT_NAME_LEN];
 	char hide[MULTIBOOT_HIDE_MAX][MULTIBOOT_NAME_LEN];
 	unsigned char hideCount;
+	unsigned char assignDH0;             /* ASSIGN=DH0 present on this RULE line? */
 };
 
 struct MB_Config {
@@ -32,6 +33,7 @@ struct MB_Config {
 	unsigned char hasDefault;
 	char defaultHide[MULTIBOOT_HIDE_MAX][MULTIBOOT_NAME_LEN]; /* DEFAULT's own HIDE=, if any */
 	unsigned char defaultHideCount;
+	unsigned char defaultAssignDH0;      /* ASSIGN=DH0 present on the DEFAULT line? */
 	char protect[MULTIBOOT_HIDE_MAX][MULTIBOOT_NAME_LEN]; /* never auto-hidden, regardless of which rule matches */
 	unsigned char protectCount;
 };

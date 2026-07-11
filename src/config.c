@@ -277,6 +277,7 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 	rule->conditionCount = 0;
 	rule->hideCount = 0;
 	rule->boot[0] = '\0';
+	rule->assignDH0 = 0;
 
 	cond = &rule->conditions[0];
 	reset_condition(cond);
@@ -316,7 +317,11 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 		else if (ci_eq(kv, "PARAM")) copy_field(cond->param, sizeof(cond->param), eq + 1);
 		else if (ci_eq(kv, "BOOT")) copy_field(rule->boot, sizeof(rule->boot), eq + 1);
 		else if (ci_eq(kv, "HIDE")) parse_comma_list(rule->hide, &rule->hideCount, MULTIBOOT_HIDE_MAX, eq + 1);
-		else mb_error(lineNum, "unknown key (expected CHECK/COMPARE/VALUE/PARAM/BOOT/HIDE)");
+		else if (ci_eq(kv, "ASSIGN")) {
+			if (ci_eq(eq + 1, "DH0")) rule->assignDH0 = 1;
+			else mb_error(lineNum, "unknown ASSIGN= target (only DH0 is supported)");
+		}
+		else mb_error(lineNum, "unknown key (expected CHECK/COMPARE/VALUE/PARAM/BOOT/HIDE/ASSIGN)");
 
 		if (!p)
 			break;
@@ -364,8 +369,11 @@ static void parse_default_line(struct MB_Config *config, const char *p, int line
 			config->hasDefault = 1;
 		} else if (ci_eq(kv, "HIDE")) {
 			parse_comma_list(config->defaultHide, &config->defaultHideCount, MULTIBOOT_HIDE_MAX, eq + 1);
+		} else if (ci_eq(kv, "ASSIGN")) {
+			if (ci_eq(eq + 1, "DH0")) config->defaultAssignDH0 = 1;
+			else mb_error(lineNum, "unknown ASSIGN= target (only DH0 is supported)");
 		} else {
-			mb_error(lineNum, "unknown key (expected BOOT/HIDE)");
+			mb_error(lineNum, "unknown key (expected BOOT/HIDE/ASSIGN)");
 		}
 
 		if (!p)
@@ -422,6 +430,7 @@ BOOL MB_LoadConfig(struct MB_Config *config) {
 	config->hasDefault = 0;
 	config->defaultBoot[0] = '\0';
 	config->defaultHideCount = 0;
+	config->defaultAssignDH0 = 0;
 	config->protectCount = 0;
 
 	fh = Open((CONST_STRPTR)"SYS:S/MultiBoot.cfg", MODE_OLDFILE);
