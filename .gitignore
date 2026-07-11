@@ -1,0 +1,4 @@
+obj/
+out/
+test/master/c/MultiBoot
+test/master/mbdebug.txt*

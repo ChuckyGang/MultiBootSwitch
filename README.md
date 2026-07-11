@@ -1,0 +1,185 @@
+# MultiBoot
+
+Config-driven AmigaOS partition switcher. Cloned from the
+[BartTemp](/home/john/Documents/Code/BartTemp) template (Bartman/Abyss ELF
+toolchain, `m68k-amiga-elf-gcc`, `-nostdlib`, ELF + elf2hunk).
+
+Replaces a hand-written boot-time script technique (checking
+`exec.library` version, then `Assign`-ing `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
+`Fonts:`/`L:`/`DH0:` to redirect the boot onto a different partition) with
+a compiled tool driven by an editable config file — supports any number of
+named boot targets and conditions (not just one hardcoded check), and adds
+a feature the hand-written version didn't have: hiding the partition(s)
+*not* chosen from the DOS device list for that session, so they don't
+clutter Workbench.
+
+## How it works
+
+`SYS:C/MultiBoot` needs to be a line in the boot partition's
+`S:Startup-Sequence` — either the *only* line (a dedicated dispatcher
+partition with nothing else on it), **or the first line of a real OS
+partition's own Startup-Sequence**, with normal boot content (SetPatch,
+LoadWB, etc.) continuing right after it. At startup it:
+
+1. Reads `SYS:MultiBoot.cfg` (always resolvable — `SYS:` is established by
+   Kickstart's own RDB boot-priority scan before any Startup-Sequence
+   runs).
+2. Evaluates rules top-to-bottom; first match wins.
+3. Checks whether the matched (or `DEFAULT`) target is the partition
+   *already running* (via `NameFromLock` on `SYS:`, before any changes).
+   If so, does nothing at all and returns immediately — letting the
+   calling Startup-Sequence continue with its own next lines, exactly
+   like the original hand-written "stay put" case (a plain fallthrough,
+   no re-`Execute`). This is what makes the first form above safe: without
+   it, a real-OS partition whose own Startup-Sequence starts with
+   `SYS:C/MultiBoot` would recurse into itself forever the moment a rule
+   resolved to "stay here."
+4. Otherwise: `AssignLock()`-switches `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
+   `Fonts:`/`L:`/`DH0:` to the target partition, removes any partitions
+   listed in that rule's `HIDE=` from the DOS device list for this session
+   (reappears on the next real reboot), then chains to
+   `S:Startup-Sequence` (now the target's own) to continue booting into
+   it.
+
+If the config is missing/unparseable or nothing matches (and there's no
+`DEFAULT`), nothing happens at all — a config problem must never break the
+boot.
+
+## Config file: `SYS:MultiBoot.cfg`
+
+```
+; MultiBoot.cfg - rules evaluated top-to-bottom, first match wins
+RULE CHECK=CPU COMPARE=GE VALUE=30 AND CHECK=DEVVER PARAM=scsi.device COMPARE=GE VALUE=40 BOOT=FastSCSI HIDE=Old
+RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31
+RULE CHECK=EXEC COMPARE=LT VALUE=47 BOOT=WB31 HIDE=WB32
+DEFAULT BOOT=WB32
+
+PROTECT=WB32,MASTER
+```
+
+- A `RULE` can have multiple `CHECK=`/`COMPARE=`/`VALUE=`/`PARAM=` groups
+  joined by a bare `AND` token — **all** conditions must match (AND-only;
+  no OR/parentheses, not asked for and real added complexity). `BOOT=`
+  and `HIDE=` apply to the rule as a whole, not to any one condition.
+- `COMPARE` is one of `GE`/`GT`/`LE`/`LT`/`EQ`, defaulting to `EQ VALUE=1`
+  if omitted — so a boolean-style check reads naturally as just
+  `CHECK=DEVICE PARAM=gvpscsi.device` ("is this present").
+- Checks (`src/config.c`'s `checkTable[]` — adding a new one is one
+  function + one table entry, not a rewrite):
+  - `CHECK=EXEC` — `exec.library` version (`SysBase->lib_Version`).
+  - `CHECK=CPU` — CPU type as an ordinal 0/10/20/30/40/60 for
+    68000/010/020/030/040/060 (from `SysBase->AttnFlags`), so
+    `VALUE=30` reads as "68030".
+  - `CHECK=RAM` — total (not just currently-available) chip+fast RAM, in
+    **KB**.
+  - `CHECK=DEVICE PARAM=<name>` — 1 if the named device (any driver, not
+    hardcoded to SCSI — e.g. `gvpscsi.device`, `ncr.device`) opens
+    successfully, else 0. For detecting specific hardware/controllers,
+    including kickstart-switch/multi-controller setups.
+  - `CHECK=DEVVER PARAM=<name>` — the named device's library version if
+    it opens, else 0. Generalizes "scsi.device version" to any device.
+- `HIDE=` is a comma-separated list of volume names to remove from the DOS
+  device list after switching (optional, per-rule).
+- `PROTECT=name1,name2` (top-level, not per-rule) — these are **never**
+  auto-hidden by any rule's `HIDE=`, regardless of which rule matches. A
+  persistent safety net independent of any single rule's config, so a
+  future config edit can't accidentally hide something critical.
+- `DEFAULT BOOT=...` is the fallback if no rule matches.
+
+No GUI config editor yet — out of scope for now (per explicit decision);
+edit the text file directly, or build a small standalone editor as a
+separate project later if it turns out to be worth it.
+
+## Known limitations
+
+- **`CHECK=DEVICE`/`CHECK=DEVVER` are hard to verify meaningfully under
+  fs-uae** — there's no real varying SCSI/other controller to detect in
+  this emulated setup. Confirmed they compile and run without crashing
+  (opens `scsi.device` successfully under fs-uae's emulated SCSI), but
+  real hardware-varying scenarios (kickstart-switch, swapping controllers)
+  need the user's own multi-machine/Amiberry testing to fully confirm.
+- **The `DH0:` shadow-assign and `HIDE=` removal both rely on
+  `ACTION_DIE`** (via `DoPkt`) declining gracefully if a volume is
+  genuinely busy (adapted from DiskPart's proven `UnmountDevice()`,
+  `/home/john/Documents/Code/DiskPart/src/quickformat.c:287-326`). This
+  project's own `test/` fixture uses fs-uae directory-mounted
+  (`uaehf.device`) volumes, which do not appear to honor `ACTION_DIE`
+  correctly (always reports busy) — confirmed by temporarily bypassing the
+  check, which then worked cleanly. Real RDB-partition filesystem handlers
+  (FastFileSystem, PFS3, etc. — the actual target environment) implement
+  it properly, so the safety check is kept as-is in the shipped code; it
+  just can't be fully exercised by this project's own automated test.
+  **Verify `HIDE=` end-to-end against a real/RDB-based setup** (e.g. the
+  user's own Amiberry test with real partition images) before relying on
+  it in a real environment.
+- Assign set matches the proven hand-written technique exactly
+  (`SYS/C/S/Libs/Devs/Fonts/L/DH0`) — not extended to `Locale:`/`Classes:`/
+  `Prefs:` etc, per explicit decision.
+
+## Testing
+
+`make test-boot` boots `test/master/` (a minimal skeleton containing just
+the compiled `MultiBoot` binary + `MultiBoot.cfg`) as DH0, alongside two
+full real-WB3.1 targets `test/targets/WB32/` and `test/targets/WB31/`
+(copies of BartTemp's `baseline/`, each with a distinguishing marker in
+`S:User-Startup` — real environments, not lightweight synthetic fixtures,
+because the synthetic approach hit a wall: `Execute()` needs `C:Execute`
+itself to be present in whichever `C:` is active to interpret a script,
+which minimal fixtures don't have without copying in most of a real
+install anyway).
+
+Config file lives at `test/master/MultiBoot.cfg` — exercises a
+multi-condition `AND` rule (`CHECK=CPU COMPARE=GE VALUE=20 AND
+CHECK=EXEC COMPARE=GE VALUE=47`, confirmed matching in both directions:
+correctly rejected with `kick31.rom` since only the CPU half is true, and
+correctly matched with the 3.2 ROM since both halves are), plus a
+`PROTECT=MASTER` line (parses cleanly; not independently visually
+verifiable in this test environment beyond that — see Known limitations,
+same `ACTION_DIE` caveat that applies to `HIDE=` itself). To test both
+branches, this machine has both ROM versions needed:
+```
+make test-boot                                                       # kick31.rom (exec<47) -> should land in WB31, hide WB32
+fs-uae test/multiboot-switch.fs-uae --kickstart_file=/home/john/UAE/kickstarts/A1200/A1200.47.115.rom  # exec=47, cpu=20 -> should land in WB32, hide WB31
+```
+Note: real Kickstart 3.2 genuinely doesn't include `icon.library` or
+`workbench.library` in ROM (unlike 3.1, where both are ROM-resident) — a
+3.2 system needs them from disk (`LIBS:`) instead. This project's
+`test/targets/WB32/` is just a duplicate copy of the same WB3.1-oriented
+`baseline/` as `WB31/`, so it doesn't have those files on disk either
+(it never needed to, on 3.1). Booting the `exec>=47` rule with a real 3.2
+ROM will hit "Please insert a volume containing LIBS/icon.library" at
+`LoadWB` for exactly this reason — which, read the other way, actually
+*confirms* the rule-matching and assign-switch logic worked correctly far
+enough to reach that disk library lookup. A properly-populated 3.2-ready
+target `Libs:` (with real `icon.library`/`workbench.library` copied in)
+would be needed to see this branch reach a clean Workbench too.
+
+**Self-target regression test** (`test/multiboot-selftarget.fs-uae` +
+`test/selftarget/`): a single real WB3.1 environment whose own label
+(`WB32`) matches its own `MultiBoot.cfg`'s `DEFAULT BOOT=WB32`, with
+`SYS:C/MultiBoot` inserted as line 1 of its *real* Startup-Sequence
+(SetPatch etc. still follow, unlike the dedicated-dispatcher `test/master/`
+fixture). Confirms the "already there" detection: boots cleanly to a
+normal single-partition Workbench desktop with no recursion/hang — proving
+`MultiBoot` can be dropped into an existing real OS partition directly, not
+just a separate dedicated dispatcher partition.
+```
+fs-uae test/multiboot-selftarget.fs-uae
+```
+
+## Layout
+
+- `src/main.c` — orchestration: load config, match rule, switch, hide,
+  chain (or do nothing safely if nothing matched).
+- `src/config.c`/`.h` — config file parser + rule matching + check
+  dispatch table. Self-contained (no stdlib), matching this project's
+  `-nostdlib` toolchain.
+- `src/unmount.c`/`.h` — `MB_UnmountDevice()`, adapted from DiskPart's
+  proven pattern (see Known limitations above for the one real change:
+  searches `LDF_DEVICES | LDF_VOLUMES`, not just `LDF_DEVICES`, since a
+  mounted partition's Workbench icon is a *volume*-class DOS list entry,
+  confirmed by dumping the live DOS list during development).
+- `support/`, `.vscode/`, `.github/workflows/build.yml` — unchanged from
+  the BartTemp template (see that project's own README for details on the
+  toolchain setup itself and the machine-wide Bartman `bin/dh0` merge that
+  makes F5 debugging work against a real environment).
