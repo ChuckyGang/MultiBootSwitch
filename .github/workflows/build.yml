@@ -2,7 +2,7 @@ name: Build
 
 on:
   push:
-    branches: [main]
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -56,3 +56,50 @@ jobs:
             out/MultiBoot
             out/MultiBoot.exe
           if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download built binary
+        uses: actions/download-artifact@v4
+        with:
+          name: MultiBoot
+          path: out
+
+      - name: Set release date
+        id: date
+        run: echo "DATE=$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+
+      - name: Create LHA archive
+        run: |
+          ARCHIVE="MultiBoot-${{ steps.date.outputs.DATE }}.lha"
+          python3 support/make_lha.py "$ARCHIVE" \
+            "MultiBoot:out/MultiBoot" \
+            "MultiBoot.cfg.example:test/master/s/MultiBoot.cfg" \
+            "README.md:README.md"
+          ls -lh "$ARCHIVE"
+
+      - name: Delete previous latest release (if any)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete latest --yes 2>/dev/null || true
+          git push --delete origin latest 2>/dev/null || true
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create latest \
+            --title "MultiBoot ${{ steps.date.outputs.DATE }}" \
+            --notes "Automated build from commit \`${{ github.sha }}\`." \
+            --prerelease \
+            "MultiBoot-${{ steps.date.outputs.DATE }}.lha"
