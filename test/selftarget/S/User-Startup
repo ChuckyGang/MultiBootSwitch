@@ -1,0 +1,3 @@
+; MultiBoot self-target test marker.
+Type S:PostMultiBootMarker
+Wait 30 SECS

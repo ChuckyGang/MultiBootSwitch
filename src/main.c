@@ -1,0 +1,199 @@
+/* MultiBoot - config-driven partition switcher
+ *
+ * Can run either as the sole line of a dedicated dispatcher partition's
+ * S:Startup-Sequence ("SYS:C/MultiBoot"), OR as the first line of a real
+ * OS partition's own Startup-Sequence (with normal boot content, e.g.
+ * SetPatch/LoadWB, continuing after it) -- if the matched rule's target
+ * turns out to be the partition already running, MultiBoot does nothing
+ * and returns immediately rather than re-chaining into itself, so the
+ * calling Startup-Sequence's own remaining lines just continue normally.
+ * This matches the original hand-written technique's "stay put" case
+ * (a plain fallthrough, no re-Execute).
+ *
+ * Reads SYS:MultiBoot.cfg, evaluates its rules against detected system
+ * properties (currently just exec.library version -- see
+ * src/config.c's check dispatch table for adding more later). If the
+ * matched (or DEFAULT) target is a *different* partition than the one
+ * currently running: re-Assigns SYS:/C:/S:/Libs:/Devs:/Fonts:/L:/DH0: to
+ * it, removes any partitions in that rule's HIDE= list from the DOS
+ * device list for this session (see src/unmount.c), then chains to
+ * S:Startup-Sequence (now the target's own) to continue booting.
+ *
+ * Fail-safe: if the config is missing/unparseable or nothing matches (and
+ * there's no DEFAULT), nothing happens at all. A config problem must
+ * never break the boot, and must never recurse.
+ */
+#include <exec/types.h>
+#include <exec/execbase.h>
+#include <dos/dos.h>
+#include <dos/dosextens.h>
+#include <workbench/startup.h>
+#include <proto/exec.h>
+#include <proto/dos.h>
+
+#include "config.h"
+#include "unmount.h"
+
+struct ExecBase *SysBase;
+struct DosLibrary *DOSBase;
+
+/* Referenced (but never actually set, since this always runs from a CLI
+ * Startup-Sequence context) by _start() in support/gcc8_c_support.c --
+ * the symbol still needs to exist for the link to succeed. */
+struct WBStartup *WBStartupMsg;
+
+/* Compares two volume-ish names case-insensitively, ignoring any trailing
+ * ':' on either side (so "WB32" and "WB32:" are considered equal). */
+static int name_len(const char *s) {
+	int n = 0;
+	while (s[n] && s[n] != ':') n++;
+	return n;
+}
+static int names_match(const char *a, const char *b) {
+	int la = name_len(a), lb = name_len(b);
+	int i;
+	if (la != lb)
+		return 0;
+	for (i = 0; i < la; i++) {
+		char ca = a[i], cb = b[i];
+		if (ca >= 'a' && ca <= 'z') ca -= 32;
+		if (cb >= 'a' && cb <= 'z') cb -= 32;
+		if (ca != cb)
+			return 0;
+	}
+	return 1;
+}
+
+/* Static, not stack-local: this struct (~3.3KB: 16 rules x ~200 bytes) plus
+ * MB_LoadConfig's own large line buffers would otherwise overflow
+ * AmigaOS's small default CLI stack (often just 4096 bytes) -- this must
+ * run reliably from an unattended Startup-Sequence, not depend on the
+ * boot environment remembering to run "Stack NNNN" first. */
+static struct MB_Config config;
+
+static BOOL is_protected(const char *name) {
+	unsigned char i;
+	for (i = 0; i < config.protectCount; i++)
+		if (names_match(name, config.protect[i]))
+			return TRUE;
+	return FALSE;
+}
+
+static BOOL assign_to(const char *name, const char *target) {
+	BPTR lock = Lock((CONST_STRPTR)target, ACCESS_READ);
+	if (!lock)
+		return FALSE;
+	if (!AssignLock((CONST_STRPTR)name, lock)) {
+		UnLock(lock);
+		return FALSE;
+	}
+	return TRUE;
+}
+
+static void switch_to(const char *boot) {
+	char target[MULTIBOOT_NAME_LEN + 1];
+	int i = 0;
+	BPTR newdir;
+
+	while (boot[i] && i < MULTIBOOT_NAME_LEN - 1) { target[i] = boot[i]; i++; }
+	target[i++] = ':';
+	target[i] = '\0';
+
+	assign_to("SYS", target);
+	assign_to("C", "SYS:C");
+	assign_to("S", "SYS:S");
+	assign_to("Libs", "SYS:Libs");
+	assign_to("Devs", "SYS:Devs");
+	assign_to("Fonts", "SYS:Fonts");
+	assign_to("L", "SYS:L");
+
+	/* Move our own current directory off the old partition before trying
+	 * to shadow/hide it below -- our own CLI process still holding a
+	 * directory lock there is one plausible reason a handler could
+	 * legitimately consider it busy. One-way switch, so the old lock is
+	 * deliberately never restored/freed. */
+	newdir = Lock((CONST_STRPTR)target, ACCESS_READ);
+	if (newdir)
+		CurrentDir(newdir);
+
+	/* Unlike the other names above (which were already plain logical
+	 * assigns, freely reassignable), "DH0" is a real device-class DOS
+	 * entry -- AssignLock() refuses to silently shadow that (confirmed
+	 * via a live DOS-list dump during testing: fs-uae/uaehf.device
+	 * registers both a DEVICE entry per hard_drive_N, e.g. "DH1", and a
+	 * separate VOLUME entry for its label, e.g. "WB32" -- Workbench's
+	 * icons come from the volume-class entry, matching what
+	 * MB_UnmountDevice searches). Remove the conflicting device entry
+	 * first (declines gracefully if busy, same as any other
+	 * MB_UnmountDevice call), matching the proven hand-written
+	 * "Assign DH0: SYS:" technique this project replaces. */
+	MB_UnmountDevice("DH0");
+	assign_to("DH0", "SYS:");
+}
+
+int main(void) {
+	const struct MB_Rule *rule;
+	const char *targetBoot = 0;
+	const char *hideList[MULTIBOOT_HIDE_MAX];
+	unsigned char hideCount = 0;
+	char curVolume[MULTIBOOT_NAME_LEN + 2];
+	unsigned char h;
+
+	SysBase = *(struct ExecBase **)4UL;
+
+	DOSBase = (struct DosLibrary *)OpenLibrary("dos.library", 37);
+	if (!DOSBase)
+		return RETURN_FAIL;
+
+	/* What partition are we actually running from right now? Needed to
+	 * detect "the matched target is where we already are" before doing
+	 * anything else. */
+	curVolume[0] = '\0';
+	{
+		BPTR curLock = Lock((CONST_STRPTR)"SYS:", ACCESS_READ);
+		if (curLock) {
+			NameFromLock(curLock, (STRPTR)curVolume, sizeof(curVolume) - 1);
+			UnLock(curLock);
+		}
+	}
+
+	MB_LoadConfig(&config);
+	rule = MB_MatchRule(&config);
+
+	if (rule) {
+		targetBoot = rule->boot;
+		for (h = 0; h < rule->hideCount; h++)
+			hideList[hideCount++] = rule->hide[h];
+	} else if (config.hasDefault) {
+		targetBoot = config.defaultBoot;
+	}
+	/* else: no config / no match / no default -- nothing to do. */
+
+	if (targetBoot) {
+		BOOL alreadyThere = curVolume[0] && names_match(curVolume, targetBoot);
+
+		if (!alreadyThere)
+			switch_to(targetBoot);
+
+		for (h = 0; h < hideCount; h++) {
+			if (!is_protected(hideList[h]))
+				MB_UnmountDevice(hideList[h]);
+		}
+
+		if (!alreadyThere) {
+			/* Execute() (unlike Kickstart's own special boot-time
+			 * bootstrap) requires the script protection bit before
+			 * it'll run a text file as a script -- set it defensively
+			 * rather than assuming whatever created the target's
+			 * Startup-Sequence already did. */
+			SetProtection((CONST_STRPTR)"S:Startup-Sequence", FIBF_SCRIPT);
+			Execute((CONST_STRPTR)"S:Startup-Sequence", 0, 0);
+		}
+		/* else: already on the target partition -- return and let
+		 * whatever Startup-Sequence invoked us continue with its own
+		 * next lines, instead of re-chaining into ourselves. */
+	}
+
+	CloseLibrary((struct Library *)DOSBase);
+	return RETURN_OK;
+}

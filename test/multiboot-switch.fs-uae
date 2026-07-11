@@ -1,0 +1,20 @@
+[config]
+amiga_model = A1200
+kickstart_file = /home/john/amiga/roms/kick31.rom
+
+governor_warning = 0
+notification_duration = 0
+
+# Master boot partition: contains only MultiBoot itself + MultiBoot.cfg.
+# Its Startup-Sequence is just "C:MultiBoot" -- see test/master/s/.
+hard_drive_0 = /home/john/Documents/Code/MultiBoot/test/master
+hard_drive_0_label = MASTER
+
+# Two minimal target skeletons MultiBoot switches between, each just
+# printing a distinguishing marker from its own Startup-Sequence so the
+# switch can be verified on screen.
+hard_drive_1 = /home/john/Documents/Code/MultiBoot/test/targets/WB32
+hard_drive_1_label = WB32
+
+hard_drive_2 = /home/john/Documents/Code/MultiBoot/test/targets/WB31
+hard_drive_2_label = WB31

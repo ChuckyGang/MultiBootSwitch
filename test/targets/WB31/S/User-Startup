@@ -1,0 +1,3 @@
+; MultiBoot switch-test target marker (see /home/john/Documents/Code/MultiBoot).
+Type S:Marker
+Wait 30 SECS
