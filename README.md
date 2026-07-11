@@ -89,15 +89,19 @@ PROTECT=WB32,MASTER
     including kickstart-switch/multi-controller setups.
   - `CHECK=DEVVER PARAM=<name>` — the named device's library version if
     it opens, else 0. Generalizes "scsi.device version" to any device.
-- `HIDE=` is a comma-separated list of volume names to hide from Workbench
-  after switching (optional, per-rule). Implemented via `Inhibit()`
-  (marks the device "not ready", same mechanism an empty floppy drive
-  uses to show no icon) rather than a true unmount — real-hardware
-  testing found the true-unmount route (`ACTION_DIE`/`RemDosEntry`)
-  genuinely, persistently declining for reasons never identified, and a
-  cosmetic "don't clutter the desktop" need doesn't actually require a
-  true unmount anyway. The device is still fully there, just not shown;
-  it becomes visible again on the next real reboot.
+- `HIDE=` is a comma-separated list of volume names to remove from the DOS
+  device list after switching (optional, per-rule) — reappears on the
+  next real reboot. Deliberately does **not** ask permission via
+  `ACTION_DIE` first (unlike the internal `DH0:` shadow-assign) — this
+  runs so early in boot (right after the Kickstart banner, before even
+  `SetPatch`) that nothing should legitimately have the volume open yet,
+  and real-hardware testing found `ACTION_DIE` persistently declining for
+  reasons never identified regardless. (`Inhibit()` — marking the device
+  "not ready" without removing it, same mechanism an empty floppy drive
+  uses to show no icon — was tried first as a lower-risk alternative, but
+  confirmed on real hardware to backfire for a hard-drive partition:
+  something still tries to access an inhibited volume and triggers a
+  blocking "Please replace volume" requester, worse than doing nothing.)
 - `PROTECT=name1,name2` (top-level, not per-rule) — these are **never**
   auto-hidden by any rule's `HIDE=`, regardless of which rule matches. A
   persistent safety net independent of any single rule's config, so a
@@ -126,8 +130,9 @@ separate project later if it turns out to be worth it.
   `ACTION_DIE` can persistently decline for reasons never identified (not
   just fs-uae's always-busy emulation quirk) — retried 5x with delays,
   declined identically every time. `HIDE=`/`PROTECT=` no longer go through
-  this path at all (see `MB_HideDevice()`/`Inhibit()` above), but `DH0:`
-  shadowing still does, so it could in principle hit the same issue —
+  this path at all (see `MB_HideDevice()` above, force-removal without
+  `ACTION_DIE`), but `DH0:` shadowing still does, so it could in
+  principle hit the same issue —
   not yet observed in practice, but worth knowing if `DH0:` reassignment
   ever silently fails on a real system.
 - Assign set matches the proven hand-written technique exactly

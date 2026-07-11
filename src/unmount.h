@@ -12,12 +12,15 @@
  * decline forever even when hiding is all that's actually wanted. */
 BOOL MB_UnmountDevice(const char *name);
 
-/* Marks a device "not ready" via Inhibit() so Workbench doesn't show its
- * disk icon, WITHOUT unmounting it -- the device/filesystem is still
- * fully there, just not currently examinable, same mechanism used for an
- * empty floppy drive showing no icon. Much lower-risk than a real
- * unmount, and side-steps ACTION_DIE entirely (no "busy" refusal
- * possible). Reversible: Inhibit(name, DOSFALSE) would restore it, though
- * nothing currently calls that -- the hidden partition reappears on the
- * next real reboot regardless. */
+/* Removes a device/volume from the DOS list to hide it from Workbench,
+ * deliberately WITHOUT asking via ACTION_DIE first (unlike
+ * MB_UnmountDevice above) -- this runs so early in boot that nothing
+ * should legitimately have it open yet, and ACTION_DIE was observed
+ * persistently declining on real hardware for unknown reasons anyway.
+ * (Inhibit() was tried first instead of removal -- confirmed on real
+ * hardware it backfires for a hard-drive partition: something still
+ * tries to access an inhibited volume and triggers a blocking "Please
+ * replace volume" requester, worse than doing nothing.) Reappears on the
+ * next real reboot. Always returns TRUE (removal isn't gated on
+ * anything that could fail in a way worth reporting). */
 BOOL MB_HideDevice(const char *name);
