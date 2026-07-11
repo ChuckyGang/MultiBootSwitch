@@ -119,6 +119,28 @@ static BOOL assign_to(const char *name, const char *target) {
 	return TRUE;
 }
 
+/* Establishes "T: RAM:T", creating RAM:T if it doesn't exist yet. A normal
+ * Startup-Sequence's own early lines (typically "Assign T: RAM:T" near the
+ * top) would establish this before anything needs it -- but MultiBoot IS
+ * that early part of the chain now (either the whole content of a
+ * dedicated dispatcher partition, or line 1 before the target's own such
+ * lines would run), so nothing ever does. AmigaDOS's Execute() mechanism
+ * -- used both by our own chaining Execute() call below and by any nested
+ * "Execute" line inside the target's own Startup-Sequence -- needs T: to
+ * exist to build its internal temp command file. Confirmed on real
+ * hardware: a simple baseline target's Startup-Sequence (no nested
+ * Execute of its own) never exercises this, but a real-world OS with a
+ * more elaborate Startup-Sequence (AmigaOS 3.9) does, and fails with
+ * "EXECUTE: Can't open T:Command-N-TM ... object not found" the moment it
+ * reaches its own nested Execute call, since T: was never assigned. */
+static void ensure_ram_t(void) {
+	BPTR lock = CreateDir((CONST_STRPTR)"RAM:T");
+	if (!lock)
+		lock = Lock((CONST_STRPTR)"RAM:T", ACCESS_READ); /* already exists */
+	if (lock)
+		AssignLock((CONST_STRPTR)"T", lock);
+}
+
 static void switch_to(const char *boot) {
 	char target[MULTIBOOT_NAME_LEN + 1];
 	int i = 0;
@@ -134,6 +156,7 @@ static void switch_to(const char *boot) {
 	assign_to("Devs", "SYS:Devs");
 	assign_to("Fonts", "SYS:Fonts");
 	assign_to("L", "SYS:L");
+	ensure_ram_t();
 
 	/* Move our own current directory to RAM: before trying to shadow/hide
 	 * the old partition below -- our own CLI process still holding a
