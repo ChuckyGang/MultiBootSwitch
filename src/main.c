@@ -368,44 +368,65 @@ int main(void) {
 		}
 
 		if (!alreadyThere) {
-			LONG execResult;
-			ULONG dbgArgs[1];
+			BPTR newInput;
 
-			/* Execute() (unlike Kickstart's own special boot-time
-			 * bootstrap) requires the script protection bit before
-			 * it'll run a text file as a script -- set it defensively
-			 * rather than assuming whatever created the target's
-			 * Startup-Sequence already did. */
-			debug_name("S: right before Execute", "S:");
+			/* The script-reading loop (whether Execute() or the CLI's own
+			 * native one below) requires the script protection bit --
+			 * set it defensively rather than assuming whatever created the
+			 * target's Startup-Sequence already did. */
+			debug_name("S: right before chaining", "S:");
 			SetProtection((CONST_STRPTR)"S:Startup-Sequence", FIBF_SCRIPT);
-			execResult = Execute((CONST_STRPTR)"S:Startup-Sequence", 0, 0);
-			if (debugMode) {
-				dbgArgs[0] = (ULONG)execResult;
-				VPrintf((CONST_STRPTR)"MultiBoot DEBUG: Execute() returned %ld\n", dbgArgs);
-			}
 
-			/* Stop the CALLING Startup-Sequence (whatever invoked
-			 * "SYS:C/MultiBoot" as one of its own lines) from continuing
-			 * to its own next lines once we return -- otherwise it just
-			 * resumes normally, exactly like any command inside a script
-			 * finishing and the script moving on to its next line, running
-			 * content from the OLD partition even though we've already
-			 * switched everything else out from under it. Confirmed on
-			 * real hardware: without this, a real OS's (WB31's) own later
-			 * Startup-Sequence lines kept running after MultiBoot had
-			 * already successfully chained into a different target (WB32)
-			 * -- the target's Startup-Sequence genuinely did run (verified
-			 * blank-file + Execute() DOSTRUE above), it just wasn't the
-			 * only thing that ran. Seeking the calling CLI's own
-			 * currently-open script input to EOF makes it find nothing
-			 * left to read once control returns to it, so it ends there
-			 * instead of falling through to its own remaining lines. */
-			{
+			/* Swap the CALLING CLI's own script input directly to the
+			 * target's Startup-Sequence, so the SAME process/screen just
+			 * keeps going -- as if it had always been reading the target's
+			 * script -- instead of Execute() spawning a SEPARATE nested CLI
+			 * (which is its own, separate screen once LoadWB runs inside
+			 * it). That separate-screen approach worked functionally (the
+			 * earlier assign/EOF-seek fixes are proven correct: the right
+			 * content really did run), but left the ORIGINAL boot screen
+			 * needing its own cleanup afterward -- which could only run
+			 * AFTER the entire target boot (including LoadWB) had already
+			 * finished, since Execute() is synchronous. Every cleanup
+			 * attempt (EndCLI, Quit, NIL:-redirected combinations of both)
+			 * either left that old screen open or flashed it briefly on
+			 * real hardware. Replacing cli_CurrentInput avoids the separate
+			 * screen ever being created in the first place, so there's
+			 * nothing left over to clean up: the target's own
+			 * Startup-Sequence (including its own EndCLI/LoadWB, exactly
+			 * like a normal, non-MultiBoot boot) runs to completion in the
+			 * ORIGINAL screen. */
+			newInput = Open((CONST_STRPTR)"S:Startup-Sequence", MODE_OLDFILE);
+			if (newInput) {
 				struct Process *me = (struct Process *)FindTask(NULL);
 				struct CommandLineInterface *cli =
 					(struct CommandLineInterface *)BADDR(me->pr_CLI);
-				if (cli && cli->cli_CurrentInput)
-					Seek(cli->cli_CurrentInput, 0, OFFSET_END);
+				if (cli) {
+					if (cli->cli_CurrentInput)
+						Close(cli->cli_CurrentInput);
+					cli->cli_CurrentInput = newInput;
+				} else {
+					Close(newInput); /* shouldn't happen, but don't leak if it does */
+				}
+			} else {
+				/* Couldn't open the target's Startup-Sequence directly --
+				 * fall back to the old Execute()-based chaining (proven to
+				 * at least run the right content, even if it leaves the
+				 * original screen needing cleanup) rather than leaving the
+				 * calling CLI with nothing to do at all. */
+				LONG execResult = Execute((CONST_STRPTR)"S:Startup-Sequence", 0, 0);
+				if (debugMode) {
+					ULONG dbgArgs[1];
+					dbgArgs[0] = (ULONG)execResult;
+					VPrintf((CONST_STRPTR)"MultiBoot DEBUG: Execute() fallback returned %ld\n", dbgArgs);
+				}
+				{
+					struct Process *me = (struct Process *)FindTask(NULL);
+					struct CommandLineInterface *cli =
+						(struct CommandLineInterface *)BADDR(me->pr_CLI);
+					if (cli && cli->cli_CurrentInput)
+						Seek(cli->cli_CurrentInput, 0, OFFSET_END);
+				}
 			}
 		}
 		/* else: already on the target partition -- return and let
