@@ -29,6 +29,8 @@ struct MB_Config {
 	unsigned char ruleCount;
 	char defaultBoot[MULTIBOOT_NAME_LEN];
 	unsigned char hasDefault;
+	char defaultHide[MULTIBOOT_HIDE_MAX][MULTIBOOT_NAME_LEN]; /* DEFAULT's own HIDE=, if any */
+	unsigned char defaultHideCount;
 	char protect[MULTIBOOT_HIDE_MAX][MULTIBOOT_NAME_LEN]; /* never auto-hidden, regardless of which rule matches */
 	unsigned char protectCount;
 };

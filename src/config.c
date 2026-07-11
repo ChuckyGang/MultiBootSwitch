@@ -97,172 +97,26 @@ static void parse_comma_list(char list[][MULTIBOOT_NAME_LEN], unsigned char *cou
 	}
 }
 
-static void reset_condition(struct MB_Condition *c) {
-	c->check[0] = '\0';
-	c->param[0] = '\0';
-	c->compare = MB_EQ;  /* boolean-style checks (DEVICE) read naturally without spelling out COMPARE=EQ VALUE=1 */
-	c->value = 1;
-}
-
-static void parse_rule_line(struct MB_Config *config, const char *p) {
-	struct MB_Rule *rule;
-	struct MB_Condition *cond;
-
-	if (config->ruleCount >= MULTIBOOT_MAX_RULES)
-		return;
-	rule = &config->rules[config->ruleCount];
-	rule->conditionCount = 0;
-	rule->hideCount = 0;
-	rule->boot[0] = '\0';
-
-	cond = &rule->conditions[0];
-	reset_condition(cond);
-
-	for (;;) {
-		char kv[MB_TOKEN_MAX];
-		char *eq;
-
-		p = next_token(p, kv, sizeof(kv));
-		if (!kv[0])
-			break;
-
-		if (ci_eq(kv, "AND")) {
-			/* Commit the condition built so far and start a fresh one,
-			 * as long as there's room for at least one more slot. */
-			if (cond->check[0] && (unsigned)(rule->conditionCount + 1) < MULTIBOOT_MAX_CONDITIONS) {
-				rule->conditionCount++;
-				cond = &rule->conditions[rule->conditionCount];
-				reset_condition(cond);
-			}
-			if (!p)
-				break;
-			continue;
-		}
-
-		eq = find_eq(kv);
-		if (!eq) {
-			if (!p) break;
-			continue;
-		}
-		*eq = '\0';
-
-		if (ci_eq(kv, "CHECK")) copy_field(cond->check, sizeof(cond->check), eq + 1);
-		else if (ci_eq(kv, "COMPARE")) cond->compare = parse_compare(eq + 1);
-		else if (ci_eq(kv, "VALUE")) cond->value = parse_ulong(eq + 1);
-		else if (ci_eq(kv, "PARAM")) copy_field(cond->param, sizeof(cond->param), eq + 1);
-		else if (ci_eq(kv, "BOOT")) copy_field(rule->boot, sizeof(rule->boot), eq + 1);
-		else if (ci_eq(kv, "HIDE")) parse_comma_list(rule->hide, &rule->hideCount, MULTIBOOT_HIDE_MAX, eq + 1);
-
-		if (!p)
-			break;
-	}
-
-	/* Commit whichever condition was last being built. */
-	if (cond->check[0] && rule->conditionCount < MULTIBOOT_MAX_CONDITIONS)
-		rule->conditionCount++;
-
-	if (rule->conditionCount > 0 && rule->boot[0])
-		config->ruleCount++;
-}
-
-static void parse_default_line(struct MB_Config *config, const char *p) {
-	for (;;) {
-		char kv[MB_TOKEN_MAX];
-		char *eq;
-
-		p = next_token(p, kv, sizeof(kv));
-		if (!kv[0])
-			break;
-
-		eq = find_eq(kv);
-		if (eq) {
-			*eq = '\0';
-			if (ci_eq(kv, "BOOT")) {
-				copy_field(config->defaultBoot, sizeof(config->defaultBoot), eq + 1);
-				config->hasDefault = 1;
-			}
-		}
-
-		if (!p)
-			break;
-	}
-}
-
-static void parse_line(struct MB_Config *config, char *line) {
-	char token[MB_TOKEN_MAX];
-	const char *p;
-	char *eq;
-
-	p = next_token(line, token, sizeof(token));
-	if (!token[0])
-		return; /* blank or comment-only line */
-
-	/* PROTECT=name1,name2 is a top-level "keyword=value" line, unlike
-	 * RULE/DEFAULT which are "keyword <space> key=value ...". Detect it
-	 * by checking whether the very first token itself contains '='. */
-	eq = find_eq(token);
-	if (eq) {
-		*eq = '\0';
-		if (ci_eq(token, "PROTECT"))
-			parse_comma_list(config->protect, &config->protectCount, MULTIBOOT_HIDE_MAX, eq + 1);
-		/* else: unrecognized top-level keyword=value -- ignore */
-		return;
-	}
-
-	if (ci_eq(token, "RULE"))
-		parse_rule_line(config, p);
-	else if (ci_eq(token, "DEFAULT"))
-		parse_default_line(config, p);
-	/* else: unknown keyword -- ignore rather than fail the whole config */
-}
-
-/* Static, not stack-local: see the comment on the caller's "config" in
- * main.c -- same reasoning, this must not risk overflowing AmigaOS's tiny
- * default CLI stack. */
-static char mb_readbuf[MB_BUF_MAX];
-
-BOOL MB_LoadConfig(struct MB_Config *config) {
-	BPTR fh;
-	char *buf = mb_readbuf;
-	LONG n;
-	char *p;
-
-	config->ruleCount = 0;
-	config->hasDefault = 0;
-	config->defaultBoot[0] = '\0';
-	config->protectCount = 0;
-
-	fh = Open((CONST_STRPTR)"SYS:S/MultiBoot.cfg", MODE_OLDFILE);
-	if (!fh)
-		return FALSE;
-
-	n = Read(fh, buf, MB_BUF_MAX - 1);
-	Close(fh);
-	if (n <= 0)
-		return TRUE; /* file exists but is empty -- not "missing" */
-	buf[n] = '\0';
-
-	p = buf;
-	while (*p) {
-		static char line[MB_LINE_MAX];
-		int i = 0;
-		while (*p && *p != '\n' && i < MB_LINE_MAX - 1) {
-			if (*p != '\r') line[i++] = *p;
-			p++;
-		}
-		line[i] = '\0';
-		if (*p == '\n') p++;
-		parse_line(config, line);
-	}
-
-	return TRUE;
+/* Error reporting -- printed directly to the CLI screen so a config
+ * mistake is visible with enough detail to actually find it, instead of
+ * silently doing nothing (which is how a real hidden bug -- DEFAULT never
+ * supporting HIDE= -- went unnoticed for a while). Uses VPrintf (an
+ * explicit argument array), not vararg Printf(fmt, ...): this project
+ * builds with -DNO_INLINE_STDARG, so a real vararg call wouldn't marshal
+ * correctly into dos.library's calling convention. */
+static void mb_error(int lineNum, const char *msg) {
+	ULONG args[2];
+	args[0] = (ULONG)lineNum;
+	args[1] = (ULONG)msg;
+	VPrintf((CONST_STRPTR)"MultiBoot: SYS:S/MultiBoot.cfg line %ld: %s\n", args);
 }
 
 /* Check dispatch table: name -> detector function. Adding a new kind of
  * check later is one new function + one new table entry here, nothing
  * else needs to change. Every check takes an (optional, may be unused)
  * string param, since some checks (DEVICE/DEVVER) need one and others
- * (EXEC/CPU/RAM) don't. */
+ * (EXEC/CPU/RAM) don't. Declared before the parsing functions below so
+ * they can validate a CHECK= name against it immediately at load time. */
 typedef unsigned long (*MB_CheckFn)(const char *param);
 
 static unsigned long check_exec_version(const char *param) {
@@ -353,6 +207,208 @@ static int run_check(const struct MB_Condition *cond, unsigned long *outValue) {
 		}
 	}
 	return 0; /* unknown check name -- rule can never match, not a crash */
+}
+
+static int is_known_check(const char *name) {
+	unsigned int i;
+	for (i = 0; i < CHECK_TABLE_COUNT; i++)
+		if (ci_eq(checkTable[i].name, name))
+			return 1;
+	return 0;
+}
+
+static void reset_condition(struct MB_Condition *c) {
+	c->check[0] = '\0';
+	c->param[0] = '\0';
+	c->compare = MB_EQ;  /* boolean-style checks (DEVICE) read naturally without spelling out COMPARE=EQ VALUE=1 */
+	c->value = 1;
+}
+
+static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum) {
+	struct MB_Rule *rule;
+	struct MB_Condition *cond;
+	unsigned char c;
+
+	if (config->ruleCount >= MULTIBOOT_MAX_RULES) {
+		mb_error(lineNum, "too many RULE lines, ignoring this one");
+		return;
+	}
+	rule = &config->rules[config->ruleCount];
+	rule->conditionCount = 0;
+	rule->hideCount = 0;
+	rule->boot[0] = '\0';
+
+	cond = &rule->conditions[0];
+	reset_condition(cond);
+
+	for (;;) {
+		char kv[MB_TOKEN_MAX];
+		char *eq;
+
+		p = next_token(p, kv, sizeof(kv));
+		if (!kv[0])
+			break;
+
+		if (ci_eq(kv, "AND")) {
+			/* Commit the condition built so far and start a fresh one,
+			 * as long as there's room for at least one more slot. */
+			if (cond->check[0] && (unsigned)(rule->conditionCount + 1) < MULTIBOOT_MAX_CONDITIONS) {
+				rule->conditionCount++;
+				cond = &rule->conditions[rule->conditionCount];
+				reset_condition(cond);
+			}
+			if (!p)
+				break;
+			continue;
+		}
+
+		eq = find_eq(kv);
+		if (!eq) {
+			mb_error(lineNum, "unrecognized token (expected KEY=VALUE or AND)");
+			if (!p) break;
+			continue;
+		}
+		*eq = '\0';
+
+		if (ci_eq(kv, "CHECK")) copy_field(cond->check, sizeof(cond->check), eq + 1);
+		else if (ci_eq(kv, "COMPARE")) cond->compare = parse_compare(eq + 1);
+		else if (ci_eq(kv, "VALUE")) cond->value = parse_ulong(eq + 1);
+		else if (ci_eq(kv, "PARAM")) copy_field(cond->param, sizeof(cond->param), eq + 1);
+		else if (ci_eq(kv, "BOOT")) copy_field(rule->boot, sizeof(rule->boot), eq + 1);
+		else if (ci_eq(kv, "HIDE")) parse_comma_list(rule->hide, &rule->hideCount, MULTIBOOT_HIDE_MAX, eq + 1);
+		else mb_error(lineNum, "unknown key (expected CHECK/COMPARE/VALUE/PARAM/BOOT/HIDE)");
+
+		if (!p)
+			break;
+	}
+
+	/* Commit whichever condition was last being built. */
+	if (cond->check[0] && rule->conditionCount < MULTIBOOT_MAX_CONDITIONS)
+		rule->conditionCount++;
+
+	if (rule->conditionCount == 0) {
+		mb_error(lineNum, "RULE has no CHECK= condition, ignoring");
+		return;
+	}
+	if (!rule->boot[0]) {
+		mb_error(lineNum, "RULE missing BOOT=, ignoring");
+		return;
+	}
+	for (c = 0; c < rule->conditionCount; c++) {
+		if (!is_known_check(rule->conditions[c].check))
+			mb_error(lineNum, "unknown CHECK= name (this condition can never match)");
+	}
+
+	config->ruleCount++;
+}
+
+static void parse_default_line(struct MB_Config *config, const char *p, int lineNum) {
+	for (;;) {
+		char kv[MB_TOKEN_MAX];
+		char *eq;
+
+		p = next_token(p, kv, sizeof(kv));
+		if (!kv[0])
+			break;
+
+		eq = find_eq(kv);
+		if (!eq) {
+			mb_error(lineNum, "unrecognized token (expected KEY=VALUE)");
+			if (!p) break;
+			continue;
+		}
+		*eq = '\0';
+		if (ci_eq(kv, "BOOT")) {
+			copy_field(config->defaultBoot, sizeof(config->defaultBoot), eq + 1);
+			config->hasDefault = 1;
+		} else if (ci_eq(kv, "HIDE")) {
+			parse_comma_list(config->defaultHide, &config->defaultHideCount, MULTIBOOT_HIDE_MAX, eq + 1);
+		} else {
+			mb_error(lineNum, "unknown key (expected BOOT/HIDE)");
+		}
+
+		if (!p)
+			break;
+	}
+
+	if (!config->hasDefault)
+		mb_error(lineNum, "DEFAULT missing BOOT=, ignoring");
+}
+
+static void parse_line(struct MB_Config *config, char *line, int lineNum) {
+	char token[MB_TOKEN_MAX];
+	const char *p;
+	char *eq;
+
+	p = next_token(line, token, sizeof(token));
+	if (!token[0])
+		return; /* blank or comment-only line */
+
+	/* PROTECT=name1,name2 is a top-level "keyword=value" line, unlike
+	 * RULE/DEFAULT which are "keyword <space> key=value ...". Detect it
+	 * by checking whether the very first token itself contains '='. */
+	eq = find_eq(token);
+	if (eq) {
+		*eq = '\0';
+		if (ci_eq(token, "PROTECT"))
+			parse_comma_list(config->protect, &config->protectCount, MULTIBOOT_HIDE_MAX, eq + 1);
+		else
+			mb_error(lineNum, "unknown keyword (expected RULE/DEFAULT/PROTECT=)");
+		return;
+	}
+
+	if (ci_eq(token, "RULE"))
+		parse_rule_line(config, p, lineNum);
+	else if (ci_eq(token, "DEFAULT"))
+		parse_default_line(config, p, lineNum);
+	else
+		mb_error(lineNum, "unknown keyword (expected RULE/DEFAULT/PROTECT=)");
+}
+
+/* Static, not stack-local: see the comment on the caller's "config" in
+ * main.c -- same reasoning, this must not risk overflowing AmigaOS's tiny
+ * default CLI stack. */
+static char mb_readbuf[MB_BUF_MAX];
+
+BOOL MB_LoadConfig(struct MB_Config *config) {
+	BPTR fh;
+	char *buf = mb_readbuf;
+	LONG n;
+	char *p;
+	int lineNum;
+
+	config->ruleCount = 0;
+	config->hasDefault = 0;
+	config->defaultBoot[0] = '\0';
+	config->defaultHideCount = 0;
+	config->protectCount = 0;
+
+	fh = Open((CONST_STRPTR)"SYS:S/MultiBoot.cfg", MODE_OLDFILE);
+	if (!fh)
+		return FALSE;
+
+	n = Read(fh, buf, MB_BUF_MAX - 1);
+	Close(fh);
+	if (n <= 0)
+		return TRUE; /* file exists but is empty -- not "missing" */
+	buf[n] = '\0';
+
+	p = buf;
+	lineNum = 0;
+	while (*p) {
+		static char line[MB_LINE_MAX];
+		int i = 0;
+		lineNum++;
+		while (*p && *p != '\n' && i < MB_LINE_MAX - 1) {
+			if (*p != '\r') line[i++] = *p;
+			p++;
+		}
+		line[i] = '\0';
+		if (*p == '\n') p++;
+		parse_line(config, line, lineNum);
+	}
+
+	return TRUE;
 }
 
 static int condition_matches(const struct MB_Condition *cond) {

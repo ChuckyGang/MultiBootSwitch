@@ -43,10 +43,18 @@ LoadWB, etc.) continuing right after it. At startup it:
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
-config problem must never break the boot. If `SYS:S/MultiBoot.cfg` couldn't
-be opened at all (as opposed to existing but being empty), it prints
-`MultiBoot: SYS:S/MultiBoot.cfg not found -- no boot switch applied` so a
-setup mistake is visible rather than silently doing nothing.
+config problem must never break the boot. But it's also never *silent*:
+- If `SYS:S/MultiBoot.cfg` couldn't be opened at all (as opposed to
+  existing but being empty), it prints
+  `MultiBoot: SYS:S/MultiBoot.cfg not found -- no boot switch applied`.
+- Any parse problem *within* the file prints
+  `MultiBoot: SYS:S/MultiBoot.cfg line N: <what's wrong>` — an unknown
+  top-level keyword, a `RULE` missing `CHECK=`/`BOOT=`, an unrecognized
+  `CHECK=` name (so a typo like `CHECK=EXE` instead of `CHECK=EXEC` is
+  caught immediately instead of just silently never matching), a
+  `DEFAULT` missing `BOOT=`, or any unrecognized token/key on a line. The
+  offending rule/line is skipped (not fatal to the rest of the config),
+  but you'll always know exactly where and what.
 
 ## Config file: `SYS:S/MultiBoot.cfg`
 
@@ -87,7 +95,9 @@ PROTECT=WB32,MASTER
   auto-hidden by any rule's `HIDE=`, regardless of which rule matches. A
   persistent safety net independent of any single rule's config, so a
   future config edit can't accidentally hide something critical.
-- `DEFAULT BOOT=...` is the fallback if no rule matches.
+- `DEFAULT BOOT=...` is the fallback if no rule matches. It can carry its
+  own `HIDE=` too (`DEFAULT BOOT=WB31 HIDE=WB32`) — the default-fallback
+  path isn't second-class, it hides just like a matched `RULE` does.
 
 No GUI config editor yet — out of scope for now (per explicit decision);
 edit the text file directly, or build a small standalone editor as a
