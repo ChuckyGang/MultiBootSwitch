@@ -101,6 +101,24 @@ static BOOL wants_version(void) {
 	return args[0] == '?';
 }
 
+/* "MultiBoot debug" enables the diagnostic prints scattered through
+ * switch_to()/main() (what SYS:/S: resolve to at each step, Execute()'s
+ * return value, etc) -- added while chasing a real assign/Execute bug on
+ * real hardware; kept as an opt-in flag rather than deleted outright,
+ * since it's genuinely useful for diagnosing a similar issue again on a
+ * different setup, but silent by default so normal boots aren't noisy. */
+static BOOL debugMode = FALSE;
+
+static BOOL wants_debug(const char *args) {
+	while (*args == ' ' || *args == '\t')
+		args++;
+	return (args[0] == 'd' || args[0] == 'D')
+	    && (args[1] == 'e' || args[1] == 'E')
+	    && (args[2] == 'b' || args[2] == 'B')
+	    && (args[3] == 'u' || args[3] == 'U')
+	    && (args[4] == 'g' || args[4] == 'G');
+}
+
 static void print_version(void) {
 	Printf(MB_VERSION_LINE);
 	Printf("Config-driven AmigaOS partition switcher\n");
@@ -108,10 +126,23 @@ static void print_version(void) {
 	Printf("Code by Claude (Anthropic) -- github.com/ChuckyGang/MultiBoot\n");
 }
 
+/* AssignLock() can fail outright against a name that's already assigned
+ * to something -- and SYS:/C:/S:/Libs:/Devs:/Fonts:/L: are NOT blank
+ * slates when switch_to() runs: Kickstart's own RDB boot-priority process
+ * already assigned SYS: (and everything relative to it) to whichever
+ * partition actually booted, before MultiBoot's own Startup-Sequence line
+ * ever ran. Clearing the old assign first (AssignLock(name, 0), the
+ * standard AmigaOS removal idiom) is required for AssignLock() to
+ * actually replace it -- without this, every assign_to() call here was
+ * silently failing (return value was never checked), leaving SYS:/S:/etc
+ * still pointing at the ORIGINAL boot partition the whole time. Confirmed
+ * on real hardware: switching to a different partition still ran the
+ * ORIGINAL partition's own S:Startup-Sequence, not the target's. */
 static BOOL assign_to(const char *name, const char *target) {
 	BPTR lock = Lock((CONST_STRPTR)target, ACCESS_READ);
 	if (!lock)
 		return FALSE;
+	AssignLock((CONST_STRPTR)name, (BPTR)0);
 	if (!AssignLock((CONST_STRPTR)name, lock)) {
 		UnLock(lock);
 		return FALSE;
@@ -142,32 +173,74 @@ static BOOL assign_to(const char *name, const char *target) {
  * boot would ever show). Using a private scratch dir instead means the
  * target's own "MakeDir RAM:T" succeeds exactly as it would if MultiBoot
  * had never touched T: at all, and its own later "Assign T: RAM:T" line
- * (if present) simply takes over from this placeholder. */
+ * (if present) simply takes over from this placeholder.
+ *
+ * Deliberately does NOT check "is T: already assigned?" via Lock("T:")
+ * first -- confirmed on real hardware that this backfires badly: if T:
+ * has NEVER been assigned to anything, Lock() on a name AmigaDOS doesn't
+ * recognize at all triggers the classic "Please insert volume T in any
+ * drive" requester, which BLOCKS the boot until Retry/Cancel is clicked.
+ * Unconditionally clearing any existing assign first (AssignLock(name,
+ * 0) -- a DOS-list operation, not path resolution, so it has no such
+ * side effect) and reassigning is simpler and safer than trying to
+ * "check first". */
 static void ensure_ram_t(void) {
-	BPTR lock = Lock((CONST_STRPTR)"T:", ACCESS_READ);
-	if (lock) {
-		UnLock(lock); /* T: already resolves to something -- leave it alone */
-		return;
-	}
-
-	lock = CreateDir((CONST_STRPTR)"RAM:T-MultiBoot");
+	BPTR lock = CreateDir((CONST_STRPTR)"RAM:T-MultiBoot");
 	if (!lock)
 		lock = Lock((CONST_STRPTR)"RAM:T-MultiBoot", ACCESS_READ); /* already exists */
-	if (lock)
+	if (lock) {
+		AssignLock((CONST_STRPTR)"T", (BPTR)0);
 		AssignLock((CONST_STRPTR)"T", lock);
+	}
+}
+
+/* Diagnostic -- prints what a logical name actually resolves to right
+ * now. Only active under "MultiBoot debug" (see wants_debug() above). */
+static void debug_name(const char *label, const char *logicalName) {
+	char resolved[MULTIBOOT_NAME_LEN + 2];
+	BPTR lock;
+	ULONG args[2];
+
+	if (!debugMode)
+		return;
+
+	resolved[0] = '\0';
+	lock = Lock((CONST_STRPTR)logicalName, ACCESS_READ);
+	if (lock) {
+		NameFromLock(lock, (STRPTR)resolved, sizeof(resolved) - 1);
+		UnLock(lock);
+	} else {
+		int j = 0;
+		const char *msg = "<Lock failed>";
+		while (msg[j] && j < (int)sizeof(resolved) - 1) { resolved[j] = msg[j]; j++; }
+		resolved[j] = '\0';
+	}
+	args[0] = (ULONG)label;
+	args[1] = (ULONG)resolved;
+	VPrintf((CONST_STRPTR)"MultiBoot DEBUG: %s -> '%s'\n", args);
 }
 
 static void switch_to(const char *boot) {
 	char target[MULTIBOOT_NAME_LEN + 1];
 	int i = 0;
+	ULONG dbgArgs[2];
 
 	while (boot[i] && i < MULTIBOOT_NAME_LEN - 1) { target[i] = boot[i]; i++; }
 	target[i++] = ':';
 	target[i] = '\0';
 
+	if (debugMode) {
+		dbgArgs[0] = (ULONG)boot;
+		dbgArgs[1] = (ULONG)target;
+		VPrintf((CONST_STRPTR)"MultiBoot DEBUG: boot='%s' target='%s'\n", dbgArgs);
+	}
+	debug_name("SYS: before switch", "SYS:");
+
 	assign_to("SYS", target);
+	debug_name("SYS: after assign", "SYS:");
 	assign_to("C", "SYS:C");
 	assign_to("S", "SYS:S");
+	debug_name("S: after assign", "S:");
 	assign_to("Libs", "SYS:Libs");
 	assign_to("Devs", "SYS:Devs");
 	assign_to("Fonts", "SYS:Fonts");
@@ -245,6 +318,7 @@ int main(void) {
 		CloseLibrary((struct Library *)DOSBase);
 		return RETURN_OK;
 	}
+	debugMode = wants_debug((const char *)GetArgStr());
 
 	/* What partition are we actually running from right now? Needed to
 	 * detect "the matched target is where we already are" before doing
@@ -294,13 +368,45 @@ int main(void) {
 		}
 
 		if (!alreadyThere) {
+			LONG execResult;
+			ULONG dbgArgs[1];
+
 			/* Execute() (unlike Kickstart's own special boot-time
 			 * bootstrap) requires the script protection bit before
 			 * it'll run a text file as a script -- set it defensively
 			 * rather than assuming whatever created the target's
 			 * Startup-Sequence already did. */
+			debug_name("S: right before Execute", "S:");
 			SetProtection((CONST_STRPTR)"S:Startup-Sequence", FIBF_SCRIPT);
-			Execute((CONST_STRPTR)"S:Startup-Sequence", 0, 0);
+			execResult = Execute((CONST_STRPTR)"S:Startup-Sequence", 0, 0);
+			if (debugMode) {
+				dbgArgs[0] = (ULONG)execResult;
+				VPrintf((CONST_STRPTR)"MultiBoot DEBUG: Execute() returned %ld\n", dbgArgs);
+			}
+
+			/* Stop the CALLING Startup-Sequence (whatever invoked
+			 * "SYS:C/MultiBoot" as one of its own lines) from continuing
+			 * to its own next lines once we return -- otherwise it just
+			 * resumes normally, exactly like any command inside a script
+			 * finishing and the script moving on to its next line, running
+			 * content from the OLD partition even though we've already
+			 * switched everything else out from under it. Confirmed on
+			 * real hardware: without this, a real OS's (WB31's) own later
+			 * Startup-Sequence lines kept running after MultiBoot had
+			 * already successfully chained into a different target (WB32)
+			 * -- the target's Startup-Sequence genuinely did run (verified
+			 * blank-file + Execute() DOSTRUE above), it just wasn't the
+			 * only thing that ran. Seeking the calling CLI's own
+			 * currently-open script input to EOF makes it find nothing
+			 * left to read once control returns to it, so it ends there
+			 * instead of falling through to its own remaining lines. */
+			{
+				struct Process *me = (struct Process *)FindTask(NULL);
+				struct CommandLineInterface *cli =
+					(struct CommandLineInterface *)BADDR(me->pr_CLI);
+				if (cli && cli->cli_CurrentInput)
+					Seek(cli->cli_CurrentInput, 0, OFFSET_END);
+			}
 		}
 		/* else: already on the target partition -- return and let
 		 * whatever Startup-Sequence invoked us continue with its own
