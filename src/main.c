@@ -119,24 +119,40 @@ static BOOL assign_to(const char *name, const char *target) {
 	return TRUE;
 }
 
-/* Establishes "T: RAM:T", creating RAM:T if it doesn't exist yet. A normal
- * Startup-Sequence's own early lines (typically "Assign T: RAM:T" near the
- * top) would establish this before anything needs it -- but MultiBoot IS
- * that early part of the chain now (either the whole content of a
- * dedicated dispatcher partition, or line 1 before the target's own such
- * lines would run), so nothing ever does. AmigaDOS's Execute() mechanism
- * -- used both by our own chaining Execute() call below and by any nested
- * "Execute" line inside the target's own Startup-Sequence -- needs T: to
- * exist to build its internal temp command file. Confirmed on real
- * hardware: a simple baseline target's Startup-Sequence (no nested
- * Execute of its own) never exercises this, but a real-world OS with a
- * more elaborate Startup-Sequence (AmigaOS 3.9) does, and fails with
- * "EXECUTE: Can't open T:Command-N-TM ... object not found" the moment it
- * reaches its own nested Execute call, since T: was never assigned. */
+/* Establishes SOME valid T: assign, needed before chaining -- but
+ * deliberately NOT pointed at "RAM:T" itself. A normal Startup-Sequence's
+ * own early lines (typically "MakeDir RAM:T" + "Assign T: RAM:T" near the
+ * top) would establish the "real" T: before anything needs it -- but
+ * MultiBoot IS that early part of the chain now (either the whole content
+ * of a dedicated dispatcher partition, or line 1 before the target's own
+ * such lines would run), so nothing else does yet, and AmigaDOS's
+ * Execute() mechanism (used both by our own chaining Execute() call below
+ * and by any nested "Execute" line inside the target's own
+ * Startup-Sequence) needs T: to exist to build its internal temp command
+ * file. Confirmed on real hardware this is a real requirement: without
+ * any T:, chaining into AmigaOS 3.9 failed with "EXECUTE: Can't open
+ * T:Command-N-TM ... object not found" partway through its own (more
+ * elaborate than a simple baseline target's) Startup-Sequence.
+ *
+ * Originally this created/assigned "RAM:T" directly -- but that IS the
+ * exact path the target's own Startup-Sequence wants to create for
+ * itself, so its own "MakeDir RAM:T" line then found it already there
+ * and complained (harmless, but confirmed on real hardware: real,
+ * confusing, avoidable noise on every single switch, not what a normal
+ * boot would ever show). Using a private scratch dir instead means the
+ * target's own "MakeDir RAM:T" succeeds exactly as it would if MultiBoot
+ * had never touched T: at all, and its own later "Assign T: RAM:T" line
+ * (if present) simply takes over from this placeholder. */
 static void ensure_ram_t(void) {
-	BPTR lock = CreateDir((CONST_STRPTR)"RAM:T");
+	BPTR lock = Lock((CONST_STRPTR)"T:", ACCESS_READ);
+	if (lock) {
+		UnLock(lock); /* T: already resolves to something -- leave it alone */
+		return;
+	}
+
+	lock = CreateDir((CONST_STRPTR)"RAM:T-MultiBoot");
 	if (!lock)
-		lock = Lock((CONST_STRPTR)"RAM:T", ACCESS_READ); /* already exists */
+		lock = Lock((CONST_STRPTR)"RAM:T-MultiBoot", ACCESS_READ); /* already exists */
 	if (lock)
 		AssignLock((CONST_STRPTR)"T", lock);
 }

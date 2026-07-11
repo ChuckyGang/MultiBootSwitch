@@ -171,18 +171,29 @@ separate project later if it turns out to be worth it.
 - Assign set matches the proven hand-written technique exactly
   (`SYS/C/S/Libs/Devs/Fonts/L/DH0`) — not extended to `Locale:`/`Classes:`/
   `Prefs:` etc, per explicit decision.
-- **`T:` is explicitly (re-)assigned to `RAM:T` during a switch** (creating
-  the directory first if needed) — a normal Startup-Sequence's own early
-  lines (typically `Assign T: RAM:T` near the top) would establish this
-  before anything needs it, but MultiBoot *is* that early part of the
-  chain now, so nothing else does. Confirmed on real hardware: booting a
-  simple baseline target (no nested `Execute` of its own) never exercised
-  this, but switching into a real AmigaOS 3.9 install did, failing with
-  `EXECUTE: Can't open T:Command-N-TM ... object not found` the moment its
-  own Startup-Sequence reached a nested `Execute` call, since `T:` had
-  never been assigned. Only `T:` is handled this way for now — no other
-  gap like this has been observed, so nothing else (e.g. `ENV:`) is
-  preemptively "fixed" without a concrete case showing it's needed.
+- **`T:` is given a temporary assign during a switch, if it isn't already
+  set to something.** AmigaDOS's `Execute()` (used both by our own
+  chaining call and by any nested `Execute` line inside the target's own
+  Startup-Sequence) needs `T:` to exist to build its internal temp command
+  file. A normal Startup-Sequence's own early lines (typically
+  `MakeDir RAM:T` + `Assign T: RAM:T`) would establish this before
+  anything needs it, but MultiBoot *is* that early part of the chain now,
+  so nothing else does yet. Confirmed on real hardware: booting a simple
+  baseline target (no nested `Execute` of its own) never exercised this,
+  but switching into a real AmigaOS 3.9 install did, failing with
+  `EXECUTE: Can't open T:Command-N-TM ... object not found` partway
+  through its own (more elaborate) Startup-Sequence.
+  Deliberately points at a **private scratch directory**
+  (`RAM:T-MultiBoot`), not `RAM:T` itself — an earlier version created
+  `RAM:T` directly, which is exactly the path the target's own
+  Startup-Sequence wants to create for itself; its own `MakeDir RAM:T`
+  line then found it already there and complained (harmless, but
+  confirmed on real hardware: real, avoidable noise on every single
+  switch). Once the target's own `Assign T: RAM:T` line (if present) runs,
+  it simply takes over from this placeholder. Only `T:` is handled this
+  way for now — no other gap like this has been observed, so nothing else
+  (e.g. `ENV:`) is preemptively "fixed" without a concrete case showing
+  it's needed.
 
 ## Testing
 
