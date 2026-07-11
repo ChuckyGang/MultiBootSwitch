@@ -1,24 +1,24 @@
-/* Adapted from DiskPart's proven UnmountDevice() pattern
+/* MB_UnmountDevice adapted from DiskPart's proven UnmountDevice() pattern
  * (src/quickformat.c:287-326 in /home/john/Documents/Code/DiskPart),
  * stripped of DiskPart's locale-string error reporting -- this runs
  * unattended at boot, best-effort, no user-facing messages needed.
  *
  * Searches LDF_DEVICES | LDF_VOLUMES (not just LDF_DEVICES like DiskPart's
- * original, which targets raw device nodes): a mounted partition's
- * Workbench icon corresponds to a *volume*-class DOS list entry (its own
- * disk label), a separate entry from the device-class node (e.g. "DH1")
- * fs-uae/uaehf.device also registers -- confirmed by dumping the live DOS
- * list during testing. Hiding the icon requires removing the volume entry.
+ * original, which targets raw device nodes): fs-uae/uaehf.device
+ * registers both a DEVICE entry per hard_drive_N (e.g. "DH1") and a
+ * separate VOLUME entry for its label (e.g. "WB32") -- confirmed by
+ * dumping the live DOS list during testing.
  *
- * Note on testing: fs-uae's directory-mounted uaehf.device volumes (used
- * for this project's own test/ fixtures) don't appear to honor ACTION_DIE
- * correctly -- it reports busy unconditionally, confirmed by temporarily
- * bypassing the check, which then let the unmount succeed cleanly. Real
- * RDB-partition filesystem handlers (FastFileSystem, PFS3, etc. -- the
- * actual target environment) implement ACTION_DIE properly, matching
- * DiskPart's own field-tested experience, so the safety check stays here
- * as-is; it just can't be fully exercised via this project's own fs-uae
- * test fixture. Verify against a real/RDB-based setup if in doubt.
+ * Only used internally now, to shadow DH0: during a partition switch
+ * (switch_to() in main.c) -- NOT for the user-facing HIDE=/PROTECT=
+ * mechanism, which uses MB_HideDevice() below instead. Real-hardware
+ * testing (Amiberry) found ACTION_DIE genuinely, persistently declining
+ * (not just fs-uae's always-busy emulation quirk) for a volume the user
+ * only wanted hidden cosmetically, not truly unmounted -- retried 5x with
+ * delays, declined identically every time, cause not identified. Since
+ * hiding the Workbench icon was the actual requirement (not a true
+ * unmount), MB_HideDevice()'s Inhibit()-based approach sidesteps
+ * ACTION_DIE entirely and is lower-risk for that purpose anyway.
  */
 #include "unmount.h"
 #include <exec/types.h>
@@ -31,7 +31,6 @@
 BOOL MB_UnmountDevice(const char *name) {
 	struct DosList *dl, *de;
 	struct MsgPort *task = NULL;
-	BOOL diePkt = TRUE;
 
 	if (!name || !name[0])
 		return FALSE;
@@ -41,20 +40,6 @@ BOOL MB_UnmountDevice(const char *name) {
 	de = FindDosEntry(dl, (CONST_STRPTR)name, MB_DOSLIST_CLASSES);
 	if (de) task = de->dol_Task;
 	UnLockDosList(MB_DOSLIST_CLASSES | LDF_READ);
-
-	/* TEMPORARY diagnostic -- remove once the real-hardware HIDE= failure
-	 * is diagnosed. Prints directly to the CLI screen. Uses VPrintf (an
-	 * explicit argument array), not vararg Printf(fmt, ...) -- this
-	 * project builds with -DNO_INLINE_STDARG, so a real vararg call
-	 * wouldn't marshal correctly into dos.library's calling convention. */
-	{
-		ULONG args[3];
-		args[0] = (ULONG)name;
-		args[1] = (ULONG)(de != 0);
-		args[2] = (ULONG)(task != 0);
-		VPrintf((CONST_STRPTR)"MB_UnmountDevice(%s): found=%ld task=%ld\n", args);
-	}
-
 	if (!de)
 		return TRUE; /* not mounted -- nothing to do */
 
@@ -62,12 +47,7 @@ BOOL MB_UnmountDevice(const char *name) {
 	 * the volume is in use (open files/locks), which keeps us from
 	 * yanking a busy device out from under something. */
 	if (task) {
-		ULONG args[2];
-		diePkt = DoPkt(task, ACTION_DIE, 0, 0, 0, 0, 0);
-		args[0] = (ULONG)name;
-		args[1] = (ULONG)diePkt;
-		VPrintf((CONST_STRPTR)"MB_UnmountDevice(%s): DoPkt ACTION_DIE=%ld\n", args);
-		if (!diePkt)
+		if (!DoPkt(task, ACTION_DIE, 0, 0, 0, 0, 0))
 			return FALSE;
 	}
 
@@ -80,4 +60,22 @@ BOOL MB_UnmountDevice(const char *name) {
 	UnLockDosList(MB_DOSLIST_CLASSES | LDF_WRITE);
 
 	return TRUE;
+}
+
+/* Inhibit() isn't in this SDK's auto-generated clib/dos_protos.h, but it
+ * IS a real, callable macro in inline/dos.h (which <proto/dos.h> already
+ * pulls in) -- confirmed present before using it. */
+
+BOOL MB_HideDevice(const char *name) {
+	char target[40]; /* plenty for any DOS device/volume name + ':' */
+	int i = 0;
+
+	if (!name || !name[0])
+		return FALSE;
+
+	while (name[i] && i < (int)sizeof(target) - 2) { target[i] = name[i]; i++; }
+	target[i++] = ':';
+	target[i] = '\0';
+
+	return Inhibit((CONST_STRPTR)target, DOSTRUE);
 }
