@@ -32,9 +32,9 @@ on a given machine.
 Running `MultiBoot debug` (in place of a plain `MultiBoot` line in
 `Startup-Sequence`) does the normal full switch/hide, but also prints
 diagnostic output at each step — what `SYS:`/`S:` actually resolve to
-before and after the assign, and `Execute()`'s return value. Silent by
-default; only useful when tracking down a similar assign/chaining issue
-on a different setup.
+before and after the assign, and (only if the `Execute()` fallback path
+is taken — see below) its return value. Silent by default; only useful
+when tracking down a similar assign/chaining issue on a different setup.
 
 ## How it works
 
@@ -62,16 +62,16 @@ LoadWB, etc.) continuing right after it. At startup it:
    because you're already on the right partition.
 4. Otherwise: `AssignLock()`-switches `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
    `Fonts:`/`L:` to the target partition, establishes `T: RAM:T` (see
-   below), then chains to `S:Startup-Sequence` (now the target's own) to
-   continue booting into it, and finally **stops the *calling*
-   Startup-Sequence from continuing to its own remaining lines** (see
-   below).
+   below), then **swaps the calling CLI's own script input directly** to
+   `S:Startup-Sequence` (now the target's own), so the *same*
+   process/screen just keeps going, reading the target's script, instead
+   of spawning a separate one (see below for why).
 5. Regardless of step 3/4: reassigns `DH0:` to the target if the matched
    rule/`DEFAULT` has `ASSIGN=DH0` (see the config section below), and
    removes any partitions listed in that rule's `HIDE=` from the DOS
    device list for this session (reappears on the next real reboot).
 
-Two real bugs found on real hardware while getting step 4 right, both
+Three real bugs found on real hardware while getting step 4 right, all
 fixed:
 - **`AssignLock()` was silently failing on every reassign.** `SYS:`/`C:`/
   `S:`/etc are never blank when `switch_to()` runs — Kickstart's own
@@ -87,19 +87,38 @@ fixed:
 - **The *calling* Startup-Sequence kept running after a successful
   switch.** `SYS:C/MultiBoot` is one line inside a larger script (either
   the dedicated dispatcher's, or — more importantly — a real OS's own
-  Startup-Sequence). Once MultiBoot calls `Execute()` on the *target's*
-  Startup-Sequence and then simply returns, control goes back to
-  whichever script invoked MultiBoot, which just continues to its own
-  next line — exactly like any command in a script finishing and the
-  script moving on. Confirmed on real hardware: WB31's own later
-  Startup-Sequence lines kept running after MultiBoot had already
-  successfully chained into WB32 (the target's `Startup-Sequence` really
-  did run — verified via a deliberately blank file plus `Execute()`
-  returning `DOSTRUE`; it just wasn't the *only* thing that ran). Fixed
-  by seeking the calling CLI's own currently-open script input
-  (`cli_CurrentInput`) to EOF after chaining, so it finds nothing left to
-  read once control returns to it, instead of falling through to its own
-  remaining lines.
+  Startup-Sequence). The first fix attempt called `Execute()` on the
+  *target's* Startup-Sequence, which genuinely ran the right content
+  (verified via a deliberately blank target file plus `Execute()`
+  returning `DOSTRUE`) — but `Execute()` spawns a **separate, nested CLI**
+  to interpret it, and once that call returned, control went back to
+  whichever script invoked MultiBoot, which just continued to its own
+  next line, exactly like any command in a script finishing and the
+  script moving on — so WB31's own later lines kept running too, it
+  just wasn't the *only* thing that ran.
+- **A leftover boot screen needing cleanup, with no clean way to close
+  it.** The `Execute()`-based nested CLI above meant the *original* boot
+  screen (a full screen, not a small window — AmigaOS boot consoles open
+  this way when no other screen exists yet) was left behind once the
+  target's own boot (including `LoadWB`, on its *own*, separate screen)
+  finished. Every attempted cleanup (seeking the calling CLI's script
+  input to EOF, running `EndCLI`/`Quit` via `SystemTagList()`, with and
+  without `NIL:`-redirected I/O) either left the old screen open or
+  flashed it briefly back to the front on real hardware, since the
+  cleanup could only run *after* `Execute()` returned — i.e. after the
+  entire target boot, including `LoadWB`, had already finished.
+
+  **Root fix:** stop using `Execute()` to chain at all. Instead, open the
+  target's `S:Startup-Sequence` directly and swap it straight into the
+  calling CLI's own `cli_CurrentInput` (`FindTask(NULL)` → `pr_CLI` →
+  `BADDR()` → `struct CommandLineInterface`) — so the *same* CLI
+  process/screen just keeps going, now reading the target's script,
+  exactly as if it had always been doing so. No separate nested CLI or
+  screen is ever created, so there's nothing left over to clean up: the
+  target's own `LoadWB`/`EndCLI` (if present) run on the original screen
+  like a normal, non-MultiBoot boot would. `Execute()` is kept only as a
+  fallback if opening the target's Startup-Sequence directly fails, so
+  the calling CLI is never left with nothing to read at all.
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
