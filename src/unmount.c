@@ -62,20 +62,32 @@ BOOL MB_UnmountDevice(const char *name) {
 	return TRUE;
 }
 
-/* Inhibit() isn't in this SDK's auto-generated clib/dos_protos.h, but it
- * IS a real, callable macro in inline/dos.h (which <proto/dos.h> already
- * pulls in) -- confirmed present before using it. */
-
+/* First tried Inhibit() here (marks a device "not ready" without
+ * unmounting, same mechanism an empty floppy drive uses to show no icon)
+ * -- confirmed on real hardware this backfires for a hard-drive partition:
+ * something (an automatic device poll, not Workbench's icon display
+ * specifically) still tries to access an inhibited volume and triggers
+ * the classic "Please replace volume X in device X" requester, which
+ * BLOCKS the boot until Retry/Cancel is clicked -- worse than just
+ * leaving the icon visible. Switched to true removal instead, but
+ * deliberately skips ACTION_DIE (unlike MB_UnmountDevice above): this
+ * runs so early in boot (right after the Kickstart banner, before even
+ * SetPatch) that nothing should legitimately have open files on the
+ * volume yet, and ACTION_DIE was observed persistently declining for
+ * unknown reasons anyway (5 retries, identical refusal every time --
+ * see the RemDosEntry note in MB_UnmountDevice above). Once the entry is
+ * fully gone, nothing can poll it and trigger the requester either. */
 BOOL MB_HideDevice(const char *name) {
-	char target[40]; /* plenty for any DOS device/volume name + ':' */
-	int i = 0;
+	struct DosList *dl, *de;
 
 	if (!name || !name[0])
 		return FALSE;
 
-	while (name[i] && i < (int)sizeof(target) - 2) { target[i] = name[i]; i++; }
-	target[i++] = ':';
-	target[i] = '\0';
+	dl = LockDosList(MB_DOSLIST_CLASSES | LDF_WRITE);
+	de = FindDosEntry(dl, (CONST_STRPTR)name, MB_DOSLIST_CLASSES);
+	if (de)
+		RemDosEntry(de);
+	UnLockDosList(MB_DOSLIST_CLASSES | LDF_WRITE);
 
-	return Inhibit((CONST_STRPTR)target, DOSTRUE);
+	return TRUE;
 }
