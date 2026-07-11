@@ -51,11 +51,13 @@ LoadWB, etc.) continuing right after it. At startup it:
    `SYS:C/MultiBoot` would recurse into itself forever the moment a rule
    resolved to "stay here."
 4. Otherwise: `AssignLock()`-switches `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
-   `Fonts:`/`L:`/`DH0:` to the target partition, establishes `T: RAM:T`
-   (see below), removes any partitions listed in that rule's `HIDE=` from
-   the DOS device list for this session (reappears on the next real
-   reboot), then chains to `S:Startup-Sequence` (now the target's own) to
-   continue booting into it.
+   `Fonts:`/`L:` to the target partition (plus `DH0:` too if the matched
+   rule/`DEFAULT` has `ASSIGN=DH0` — see the config section below),
+   establishes `T: RAM:T` (see below), removes any partitions listed in
+   that rule's `HIDE=` from the DOS device list for this session
+   (reappears on the next real reboot), then chains to
+   `S:Startup-Sequence` (now the target's own) to continue booting into
+   it.
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
@@ -77,8 +79,8 @@ config problem must never break the boot. But it's also never *silent*:
 ```
 ; MultiBoot.cfg - rules evaluated top-to-bottom, first match wins
 RULE CHECK=CPU COMPARE=GE VALUE=30 AND CHECK=DEVVER PARAM=scsi.device COMPARE=GT VALUE=40012 BOOT=FastSCSI HIDE=Old
-RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31
-RULE CHECK=EXEC COMPARE=LT VALUE=47 BOOT=WB31 HIDE=WB32
+RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31 ASSIGN=DH0
+RULE CHECK=EXEC COMPARE=LT VALUE=47 BOOT=WB31 HIDE=WB32 ASSIGN=DH0
 DEFAULT BOOT=WB32
 
 PROTECT=WB32,MASTER
@@ -142,6 +144,12 @@ PROTECT=WB32,MASTER
 - `DEFAULT BOOT=...` is the fallback if no rule matches. It can carry its
   own `HIDE=` too (`DEFAULT BOOT=WB31 HIDE=WB32`) — the default-fallback
   path isn't second-class, it hides just like a matched `RULE` does.
+- `ASSIGN=DH0` (optional, per-`RULE`/`DEFAULT`) — also reassigns `DH0:` to
+  the target partition, matching the original hand-written technique's
+  `Assign DH0: SYS:` line. **Opt-in, not automatic** — a rule/`DEFAULT`
+  without `ASSIGN=DH0` leaves `DH0:` untouched. Only `DH0` is recognized
+  right now (any other `ASSIGN=` value is a config error, same
+  line-numbered reporting as everything else).
 
 No GUI config editor yet — out of scope for now (per explicit decision);
 edit the text file directly, or build a small standalone editor as a
@@ -168,9 +176,10 @@ separate project later if it turns out to be worth it.
   principle hit the same issue —
   not yet observed in practice, but worth knowing if `DH0:` reassignment
   ever silently fails on a real system.
-- Assign set matches the proven hand-written technique exactly
-  (`SYS/C/S/Libs/Devs/Fonts/L/DH0`) — not extended to `Locale:`/`Classes:`/
-  `Prefs:` etc, per explicit decision.
+- Assign set matches the proven hand-written technique
+  (`SYS/C/S/Libs/Devs/Fonts/L`, plus `DH0` when `ASSIGN=DH0` opts in — see
+  `ASSIGN=` above) — not extended to `Locale:`/`Classes:`/`Prefs:` etc,
+  per explicit decision.
 - **`T:` is given a temporary assign during a switch, if it isn't already
   set to something.** AmigaDOS's `Execute()` (used both by our own
   chaining call and by any nested `Execute` line inside the target's own
