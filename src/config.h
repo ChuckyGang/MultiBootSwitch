@@ -1,5 +1,7 @@
 #pragma once
 
+#include <exec/types.h> /* BOOL */
+
 #define MULTIBOOT_MAX_RULES 16
 #define MULTIBOOT_NAME_LEN 32
 #define MULTIBOOT_HIDE_MAX 4
@@ -33,8 +35,11 @@ struct MB_Config {
 
 /* Reads and parses "SYS:MultiBoot.cfg". Leaves config->ruleCount==0 and
  * hasDefault==0 if the file is missing/empty -- caller must treat that as
- * "do nothing, chain straight through" per the fail-safe design. */
-void MB_LoadConfig(struct MB_Config *config);
+ * "do nothing, chain straight through" per the fail-safe design (a config
+ * problem must never break the boot). Returns FALSE if the file could not
+ * be opened at all (as opposed to existing but being empty/unparseable),
+ * so the caller can at least print a visible diagnostic. */
+BOOL MB_LoadConfig(struct MB_Config *config);
 
 /* Evaluates rules top-to-bottom; first match wins. A rule matches only if
  * ALL of its conditions match (AND). Returns the matching rule, or NULL if

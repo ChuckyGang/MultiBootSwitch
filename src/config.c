@@ -221,7 +221,7 @@ static void parse_line(struct MB_Config *config, char *line) {
  * default CLI stack. */
 static char mb_readbuf[MB_BUF_MAX];
 
-void MB_LoadConfig(struct MB_Config *config) {
+BOOL MB_LoadConfig(struct MB_Config *config) {
 	BPTR fh;
 	char *buf = mb_readbuf;
 	LONG n;
@@ -234,12 +234,12 @@ void MB_LoadConfig(struct MB_Config *config) {
 
 	fh = Open((CONST_STRPTR)"SYS:MultiBoot.cfg", MODE_OLDFILE);
 	if (!fh)
-		return;
+		return FALSE;
 
 	n = Read(fh, buf, MB_BUF_MAX - 1);
 	Close(fh);
 	if (n <= 0)
-		return;
+		return TRUE; /* file exists but is empty -- not "missing" */
 	buf[n] = '\0';
 
 	p = buf;
@@ -254,6 +254,8 @@ void MB_LoadConfig(struct MB_Config *config) {
 		if (*p == '\n') p++;
 		parse_line(config, line);
 	}
+
+	return TRUE;
 }
 
 /* Check dispatch table: name -> detector function. Adding a new kind of
