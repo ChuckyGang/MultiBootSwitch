@@ -29,6 +29,13 @@ date/time, then exits immediately — no config is loaded, nothing is
 switched or hidden. Useful for checking which build is actually installed
 on a given machine.
 
+Running `MultiBoot debug` (in place of a plain `MultiBoot` line in
+`Startup-Sequence`) does the normal full switch/hide, but also prints
+diagnostic output at each step — what `SYS:`/`S:` actually resolve to
+before and after the assign, and `Execute()`'s return value. Silent by
+default; only useful when tracking down a similar assign/chaining issue
+on a different setup.
+
 ## How it works
 
 `SYS:C/MultiBoot` needs to be a line in the boot partition's
@@ -56,11 +63,43 @@ LoadWB, etc.) continuing right after it. At startup it:
 4. Otherwise: `AssignLock()`-switches `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
    `Fonts:`/`L:` to the target partition, establishes `T: RAM:T` (see
    below), then chains to `S:Startup-Sequence` (now the target's own) to
-   continue booting into it.
+   continue booting into it, and finally **stops the *calling*
+   Startup-Sequence from continuing to its own remaining lines** (see
+   below).
 5. Regardless of step 3/4: reassigns `DH0:` to the target if the matched
    rule/`DEFAULT` has `ASSIGN=DH0` (see the config section below), and
    removes any partitions listed in that rule's `HIDE=` from the DOS
    device list for this session (reappears on the next real reboot).
+
+Two real bugs found on real hardware while getting step 4 right, both
+fixed:
+- **`AssignLock()` was silently failing on every reassign.** `SYS:`/`C:`/
+  `S:`/etc are never blank when `switch_to()` runs — Kickstart's own
+  RDB boot-priority process already assigned them to whatever partition
+  actually booted, before MultiBoot's own line ever ran, and
+  `AssignLock()` can fail outright against a name that's already
+  assigned (there's a separate `AssignAdd()` specifically for the
+  multi-assign case). The return value was never checked, so every
+  assign silently no-op'd, leaving `SYS:`/`S:`/etc still pointing at the
+  *original* boot partition the whole time. Fixed by clearing the
+  existing assign first (`AssignLock(name, 0)`, the standard removal
+  idiom) before setting the new one.
+- **The *calling* Startup-Sequence kept running after a successful
+  switch.** `SYS:C/MultiBoot` is one line inside a larger script (either
+  the dedicated dispatcher's, or — more importantly — a real OS's own
+  Startup-Sequence). Once MultiBoot calls `Execute()` on the *target's*
+  Startup-Sequence and then simply returns, control goes back to
+  whichever script invoked MultiBoot, which just continues to its own
+  next line — exactly like any command in a script finishing and the
+  script moving on. Confirmed on real hardware: WB31's own later
+  Startup-Sequence lines kept running after MultiBoot had already
+  successfully chained into WB32 (the target's `Startup-Sequence` really
+  did run — verified via a deliberately blank file plus `Execute()`
+  returning `DOSTRUE`; it just wasn't the *only* thing that ran). Fixed
+  by seeking the calling CLI's own currently-open script input
+  (`cli_CurrentInput`) to EOF after chaining, so it finds nothing left to
+  read once control returns to it, instead of falling through to its own
+  remaining lines.
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
