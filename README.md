@@ -9,9 +9,8 @@
 
 ---
 
-Config-driven AmigaOS partition switcher. Cloned from the
-[BartTemp](/home/john/Documents/Code/BartTemp) template (Bartman/Abyss ELF
-toolchain, `m68k-amiga-elf-gcc`, `-nostdlib`, ELF + elf2hunk).
+Config-driven AmigaOS partition switcher. Built with the Bartman/Abyss ELF
+toolchain (`m68k-amiga-elf-gcc`, `-nostdlib`, ELF + elf2hunk).
 
 Replaces a hand-written boot-time script technique (checking
 `exec.library` version, then `Assign`-ing `SYS:`/`C:`/`S:`/`Libs:`/`Devs:`/
@@ -270,7 +269,7 @@ separate project later if it turns out to be worth it.
 `make test-boot` boots `test/master/` (a minimal skeleton containing just
 the compiled `MultiBoot` binary + `MultiBoot.cfg`) as DH0, alongside two
 full real-WB3.1 targets `test/targets/WB32/` and `test/targets/WB31/`
-(copies of BartTemp's `baseline/`, each with a distinguishing marker in
+(each a full real-WB3.1 install, with a distinguishing marker in
 `S:User-Startup` — real environments, not lightweight synthetic fixtures,
 because the synthetic approach hit a wall: `Execute()` needs `C:Execute`
 itself to be present in whichever `C:` is active to interpret a script,
@@ -328,10 +327,10 @@ fs-uae test/multiboot-selftarget.fs-uae
   searches `LDF_DEVICES | LDF_VOLUMES`, not just `LDF_DEVICES`, since a
   mounted partition's Workbench icon is a *volume*-class DOS list entry,
   confirmed by dumping the live DOS list during development).
-- `support/`, `.vscode/`, `.github/workflows/build.yml` — unchanged from
-  the BartTemp template (see that project's own README for details on the
-  toolchain setup itself and the machine-wide Bartman `bin/dh0` merge that
-  makes F5 debugging work against a real environment).
+- `support/`, `.vscode/`, `.github/workflows/build.yml` — toolchain setup
+  and CI/build config for the Bartman/Abyss ELF toolchain, including the
+  machine-wide Bartman `bin/dh0` merge that makes F5 debugging work
+  against a real environment.
 
 ## A Note on Vibecoding
 

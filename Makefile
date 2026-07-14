@@ -1,7 +1,6 @@
 # MultiBoot Makefile
 # AmigaOS project using the Bartman/Abyss ELF toolchain
 # (m68k-amiga-elf-gcc, VS Code "amiga-debug" extension), ELF + elf2hunk.
-# Cloned from the BartTemp template.
 #
 # Override paths from the command line if needed, e.g.:
 #   make BARTMAN=/path/to/bartman/bin/linux
