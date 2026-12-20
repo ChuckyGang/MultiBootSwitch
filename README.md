@@ -226,7 +226,7 @@ separate project later if it turns out to be worth it.
 - **The `DH0:` shadow-assign (internal, used during a partition switch,
   not the user-facing `HIDE=`) still relies on `ACTION_DIE`** (via
   `DoPkt`) declining gracefully if busy (adapted from DiskPart's proven
-  `UnmountDevice()`, `/home/john/Documents/Code/DiskPart/src/quickformat.c:287-326`).
+  `UnmountDevice()`, DiskPart/AmiPart `src/quickformat.c:287-326`).
   Confirmed on real Amiberry hardware that a *different* volume's
   `ACTION_DIE` can persistently decline for reasons never identified (not
   just fs-uae's always-busy emulation quirk) — retried 5x with delays,
@@ -284,10 +284,10 @@ correctly matched with the 3.2 ROM since both halves are), plus a
 `PROTECT=MASTER` line (parses cleanly; not independently visually
 verifiable in this test environment beyond that — see Known limitations,
 same `ACTION_DIE` caveat that applies to `HIDE=` itself). To test both
-branches, this machine has both ROM versions needed:
+branches, both ROM versions are needed:
 ```
-make test-boot                                                       # kick31.rom (exec<47) -> should land in WB31, hide WB32
-fs-uae test/multiboot-switch.fs-uae --kickstart_file=/home/john/UAE/kickstarts/A1200/A1200.47.115.rom  # exec=47, cpu=20 -> should land in WB32, hide WB31
+make test-boot                                      # kick31.rom (exec<47) -> should land in WB31, hide WB32
+make test-boot KICKSTART=/path/to/A1200.47.115.rom  # exec=47, cpu=20 -> should land in WB32, hide WB31
 ```
 Note: real Kickstart 3.2 genuinely doesn't include `icon.library` or
 `workbench.library` in ROM (unlike 3.1, where both are ROM-resident) — a
@@ -312,7 +312,7 @@ normal single-partition Workbench desktop with no recursion/hang — proving
 `MultiBoot` can be dropped into an existing real OS partition directly, not
 just a separate dedicated dispatcher partition.
 ```
-fs-uae test/multiboot-selftarget.fs-uae
+make test-selftarget
 ```
 
 ## Layout

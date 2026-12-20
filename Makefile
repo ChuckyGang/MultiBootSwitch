@@ -5,7 +5,7 @@
 # Override paths from the command line if needed, e.g.:
 #   make BARTMAN=/path/to/bartman/bin/linux
 
-BARTMAN ?= /home/john/.vscode/extensions/bartmanabyss.amiga-debug-1.8.2/bin/linux
+BARTMAN ?= $(lastword $(sort $(wildcard $(HOME)/.vscode/extensions/bartmanabyss.amiga-debug-*/bin/linux)))
 
 program = out/MultiBoot
 
@@ -32,7 +32,10 @@ src_obj := $(addprefix obj/,$(patsubst src/%.c,%.o,$(src_c)))
 support_obj := obj/gcc8_c_support.o obj/gcc8_a_support.o
 objects := $(src_obj) $(support_obj)
 
-.PHONY: all clean test-boot
+# Kickstart ROM for the fs-uae test boots; override with make KICKSTART=...
+KICKSTART ?= $(HOME)/amiga/roms/kick31.rom
+
+.PHONY: all clean test-boot test-selftarget
 
 all: $(program)
 
@@ -44,7 +47,15 @@ all: $(program)
 test-boot: $(program)
 	@mkdir -p test/master/c
 	@cp $(program).exe test/master/c/MultiBoot
-	fs-uae test/multiboot-switch.fs-uae
+	fs-uae test/multiboot-switch.fs-uae --kickstart_file="$(KICKSTART)" \
+		--hard_drive_0="$(CURDIR)/test/master" \
+		--hard_drive_1="$(CURDIR)/test/targets/WB32" \
+		--hard_drive_2="$(CURDIR)/test/targets/WB31"
+
+# Self-target regression test (see README.md and test/multiboot-selftarget.fs-uae).
+test-selftarget:
+	fs-uae test/multiboot-selftarget.fs-uae --kickstart_file="$(KICKSTART)" \
+		--hard_drive_0="$(CURDIR)/test/selftarget"
 
 $(program): $(program).elf
 	$(info Elf2Hunk $@)

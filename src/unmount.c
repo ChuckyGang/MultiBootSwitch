@@ -1,5 +1,5 @@
 /* MB_UnmountDevice adapted from DiskPart's proven UnmountDevice() pattern
- * (src/quickformat.c:287-326 in /home/john/Documents/Code/DiskPart),
+ * (src/quickformat.c:287-326 in DiskPart/AmiPart),
  * stripped of DiskPart's locale-string error reporting -- this runs
  * unattended at boot, best-effort, no user-facing messages needed.
  *

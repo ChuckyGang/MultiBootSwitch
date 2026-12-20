@@ -1,6 +1,8 @@
 [config]
 amiga_model = A1200
-kickstart_file = /home/john/amiga/roms/kick31.rom
+# kickstart_file and the hard_drive_N paths are passed on the command line
+# by `make test-selftarget` (absolute, built from the checkout dir and
+# KICKSTART ?= $(HOME)/amiga/roms/kick31.rom) so no local paths live here.
 
 governor_warning = 0
 notification_duration = 0
@@ -10,5 +12,4 @@ notification_duration = 0
 # MultiBoot detects "already on the target partition" and returns without
 # switching/chaining into itself, letting the rest of this partition's own
 # real Startup-Sequence continue normally (SetPatch, LoadWB, etc).
-hard_drive_0 = /home/john/Documents/Code/MultiBoot/test/selftarget
 hard_drive_0_label = WB32
