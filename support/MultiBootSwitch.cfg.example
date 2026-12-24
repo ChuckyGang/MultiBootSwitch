@@ -1,0 +1,9 @@
+; MultiBootSwitch.cfg - goes in S: of the partition the Amiga boots from.
+; Rules are read from the top, the first one that matches is used.
+; Change WB31 and WB32 to the names of your own partitions.
+;
+; Kickstart 3.2 (exec 47) or newer starts WB32, older ones start WB31.
+; The partition that is not used is hidden until the next reboot.
+RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31
+RULE CHECK=EXEC COMPARE=LT VALUE=47 BOOT=WB31 HIDE=WB32
+DEFAULT BOOT=WB31

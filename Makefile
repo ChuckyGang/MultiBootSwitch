@@ -1,4 +1,4 @@
-# MultiBoot Makefile
+# MultiBootSwitch Makefile
 # AmigaOS project using the Bartman/Abyss ELF toolchain
 # (m68k-amiga-elf-gcc, VS Code "amiga-debug" extension), ELF + elf2hunk.
 #
@@ -7,7 +7,7 @@
 
 BARTMAN ?= $(lastword $(sort $(wildcard $(HOME)/.vscode/extensions/bartmanabyss.amiga-debug-*/bin/linux)))
 
-program = out/MultiBoot
+program = out/MultiBootSwitch
 
 CC       := $(BARTMAN)/opt/bin/m68k-amiga-elf-gcc
 AS       := $(BARTMAN)/opt/bin/m68k-amiga-elf-as
@@ -40,21 +40,21 @@ KICKSTART ?= $(HOME)/amiga/roms/kick31.rom
 all: $(program)
 
 # Switch-logic integration test: boots test/master/ (a minimal skeleton
-# with this project's compiled binary + MultiBoot.cfg) as DH0, alongside
+# with this project's compiled binary + MultiBootSwitch.cfg) as DH0, alongside
 # two minimal target skeletons test/targets/WB32 and test/targets/WB31, so
 # the Assign-based partition switch + hide-other-partition logic can be
-# verified end to end. See README.md and test/multiboot-switch.fs-uae.
+# verified end to end. See README.md and test/multibootswitch-switch.fs-uae.
 test-boot: $(program)
 	@mkdir -p test/master/c
-	@cp $(program).exe test/master/c/MultiBoot
-	fs-uae test/multiboot-switch.fs-uae --kickstart_file="$(KICKSTART)" \
+	@cp $(program).exe test/master/c/MultiBootSwitch
+	fs-uae test/multibootswitch-switch.fs-uae --kickstart_file="$(KICKSTART)" \
 		--hard_drive_0="$(CURDIR)/test/master" \
 		--hard_drive_1="$(CURDIR)/test/targets/WB32" \
 		--hard_drive_2="$(CURDIR)/test/targets/WB31"
 
-# Self-target regression test (see README.md and test/multiboot-selftarget.fs-uae).
+# Self-target regression test (see README.md and test/multibootswitch-selftarget.fs-uae).
 test-selftarget:
-	fs-uae test/multiboot-selftarget.fs-uae --kickstart_file="$(KICKSTART)" \
+	fs-uae test/multibootswitch-selftarget.fs-uae --kickstart_file="$(KICKSTART)" \
 		--hard_drive_0="$(CURDIR)/test/selftarget"
 
 $(program): $(program).elf
@@ -67,6 +67,20 @@ $(program).elf: $(objects)
 	@$(CC) $(CCFLAGS) $(LDFLAGS) $(objects) -o $@
 	@$(OBJDUMP) --disassemble --no-show-raw-ins \
 	    --visualize-jumps -S $@ >$(program).s
+
+LHA ?= out/MultiBootSwitch.lha
+lha: all
+	@python3 support/make_lha.py $(LHA) MultiBootSwitch/MultiBootSwitch:$(program) \
+		MultiBootSwitch/MultiBootSwitch.cfg.example:support/MultiBootSwitch.cfg.example MultiBootSwitch/README.md:README.md
+
+# Both files for Aminet.
+aminet:
+	@mkdir -p out/aminet
+	@$(MAKE) --no-print-directory lha LHA=out/aminet/MultiBootSwitch.lha
+	@v=$$(sed -n 's/^#define MB_VERSION *"\(.*\)".*/\1/p' src/main.c); \
+	  test -n "$$v" && sed "s/@VERSION@/$$v/" support/aminet/MultiBootSwitch.readme >out/aminet/MultiBootSwitch.readme
+
+.PHONY: lha aminet
 
 clean:
 	$(info Cleaning...)

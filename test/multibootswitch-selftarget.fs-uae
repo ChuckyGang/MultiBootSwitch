@@ -8,8 +8,8 @@ governor_warning = 0
 notification_duration = 0
 
 # Self-target regression test: a single real WB3.1 environment that is
-# ALSO a valid MultiBoot.cfg BOOT= target (its own label, WB32). Confirms
-# MultiBoot detects "already on the target partition" and returns without
+# ALSO a valid MultiBootSwitch.cfg BOOT= target (its own label, WB32). Confirms
+# MultiBootSwitch detects "already on the target partition" and returns without
 # switching/chaining into itself, letting the rest of this partition's own
 # real Startup-Sequence continue normally (SetPatch, LoadWB, etc).
 hard_drive_0_label = WB32

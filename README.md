@@ -1,4 +1,4 @@
-# MultiBoot
+# MultiBootSwitch
 
 > *"Vibecoded software might be argued with, but this is an experiment in
 > what AI-assisted development can produce when given a clear goal and a
@@ -23,12 +23,12 @@ clutter Workbench.
 
 ## Usage
 
-Running `MultiBoot ?` from a CLI prints copyright info and the build
+Running `MultiBootSwitch ?` from a CLI prints copyright info and the build
 date/time, then exits immediately — no config is loaded, nothing is
 switched or hidden. Useful for checking which build is actually installed
 on a given machine.
 
-Running `MultiBoot debug` (in place of a plain `MultiBoot` line in
+Running `MultiBootSwitch debug` (in place of a plain `MultiBootSwitch` line in
 `Startup-Sequence`) does the normal full switch/hide, but also prints
 diagnostic output at each step — what `SYS:`/`S:` actually resolve to
 before and after the assign, and (only if the `Execute()` fallback path
@@ -37,13 +37,13 @@ when tracking down a similar assign/chaining issue on a different setup.
 
 ## How it works
 
-`SYS:C/MultiBoot` needs to be a line in the boot partition's
+`SYS:C/MultiBootSwitch` needs to be a line in the boot partition's
 `S:Startup-Sequence` — either the *only* line (a dedicated dispatcher
 partition with nothing else on it), **or the first line of a real OS
 partition's own Startup-Sequence**, with normal boot content (SetPatch,
 LoadWB, etc.) continuing right after it. At startup it:
 
-1. Reads `SYS:S/MultiBoot.cfg` (always resolvable — `SYS:` is established by
+1. Reads `SYS:S/MultiBootSwitch.cfg` (always resolvable — `SYS:` is established by
    Kickstart's own RDB boot-priority scan before any Startup-Sequence
    runs).
 2. Evaluates rules top-to-bottom; first match wins.
@@ -54,7 +54,7 @@ LoadWB, etc.) continuing right after it. At startup it:
    its own next lines, exactly like the original hand-written "stay put"
    case (a plain fallthrough, no re-`Execute`). This is what makes the
    first form above safe: without it, a real-OS partition whose own
-   Startup-Sequence starts with `SYS:C/MultiBoot` would recurse into
+   Startup-Sequence starts with `SYS:C/MultiBootSwitch` would recurse into
    itself forever the moment a rule resolved to "stay here." `HIDE=` and
    `ASSIGN=DH0` still apply even in this case, though (see below) — they
    aren't things Kickstart's own boot process sets up on its own just
@@ -75,7 +75,7 @@ fixed:
 - **`AssignLock()` was silently failing on every reassign.** `SYS:`/`C:`/
   `S:`/etc are never blank when `switch_to()` runs — Kickstart's own
   RDB boot-priority process already assigned them to whatever partition
-  actually booted, before MultiBoot's own line ever ran, and
+  actually booted, before MultiBootSwitch's own line ever ran, and
   `AssignLock()` can fail outright against a name that's already
   assigned (there's a separate `AssignAdd()` specifically for the
   multi-assign case). The return value was never checked, so every
@@ -84,14 +84,14 @@ fixed:
   existing assign first (`AssignLock(name, 0)`, the standard removal
   idiom) before setting the new one.
 - **The *calling* Startup-Sequence kept running after a successful
-  switch.** `SYS:C/MultiBoot` is one line inside a larger script (either
+  switch.** `SYS:C/MultiBootSwitch` is one line inside a larger script (either
   the dedicated dispatcher's, or — more importantly — a real OS's own
   Startup-Sequence). The first fix attempt called `Execute()` on the
   *target's* Startup-Sequence, which genuinely ran the right content
   (verified via a deliberately blank target file plus `Execute()`
   returning `DOSTRUE`) — but `Execute()` spawns a **separate, nested CLI**
   to interpret it, and once that call returned, control went back to
-  whichever script invoked MultiBoot, which just continued to its own
+  whichever script invoked MultiBootSwitch, which just continued to its own
   next line, exactly like any command in a script finishing and the
   script moving on — so WB31's own later lines kept running too, it
   just wasn't the *only* thing that ran.
@@ -115,18 +115,18 @@ fixed:
   exactly as if it had always been doing so. No separate nested CLI or
   screen is ever created, so there's nothing left over to clean up: the
   target's own `LoadWB`/`EndCLI` (if present) run on the original screen
-  like a normal, non-MultiBoot boot would. `Execute()` is kept only as a
+  like a normal, non-MultiBootSwitch boot would. `Execute()` is kept only as a
   fallback if opening the target's Startup-Sequence directly fails, so
   the calling CLI is never left with nothing to read at all.
 
 If the config is missing/unparseable or nothing matches (and there's no
 `DEFAULT`), no Assign/switch/hide happens and nothing is chained to — a
 config problem must never break the boot. But it's also never *silent*:
-- If `SYS:S/MultiBoot.cfg` couldn't be opened at all (as opposed to
+- If `SYS:S/MultiBootSwitch.cfg` couldn't be opened at all (as opposed to
   existing but being empty), it prints
-  `MultiBoot: SYS:S/MultiBoot.cfg not found -- no boot switch applied`.
+  `MultiBootSwitch: SYS:S/MultiBootSwitch.cfg not found -- no boot switch applied`.
 - Any parse problem *within* the file prints
-  `MultiBoot: SYS:S/MultiBoot.cfg line N: <what's wrong>` — an unknown
+  `MultiBootSwitch: SYS:S/MultiBootSwitch.cfg line N: <what's wrong>` — an unknown
   top-level keyword, a `RULE` missing `CHECK=`/`BOOT=`, an unrecognized
   `CHECK=` name (so a typo like `CHECK=EXE` instead of `CHECK=EXEC` is
   caught immediately instead of just silently never matching), a
@@ -134,10 +134,10 @@ config problem must never break the boot. But it's also never *silent*:
   offending rule/line is skipped (not fatal to the rest of the config),
   but you'll always know exactly where and what.
 
-## Config file: `SYS:S/MultiBoot.cfg`
+## Config file: `SYS:S/MultiBootSwitch.cfg`
 
 ```
-; MultiBoot.cfg - rules evaluated top-to-bottom, first match wins
+; MultiBootSwitch.cfg - rules evaluated top-to-bottom, first match wins
 RULE CHECK=CPU COMPARE=GE VALUE=30 AND CHECK=DEVVER PARAM=scsi.device COMPARE=GT VALUE=40012 BOOT=FastSCSI HIDE=Old
 RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31 ASSIGN=DH0
 RULE CHECK=EXEC COMPARE=LT VALUE=47 BOOT=WB31 HIDE=WB32 ASSIGN=DH0
@@ -246,14 +246,14 @@ separate project later if it turns out to be worth it.
   Startup-Sequence) needs `T:` to exist to build its internal temp command
   file. A normal Startup-Sequence's own early lines (typically
   `MakeDir RAM:T` + `Assign T: RAM:T`) would establish this before
-  anything needs it, but MultiBoot *is* that early part of the chain now,
+  anything needs it, but MultiBootSwitch *is* that early part of the chain now,
   so nothing else does yet. Confirmed on real hardware: booting a simple
   baseline target (no nested `Execute` of its own) never exercised this,
   but switching into a real AmigaOS 3.9 install did, failing with
   `EXECUTE: Can't open T:Command-N-TM ... object not found` partway
   through its own (more elaborate) Startup-Sequence.
   Deliberately points at a **private scratch directory**
-  (`RAM:T-MultiBoot`), not `RAM:T` itself — an earlier version created
+  (`RAM:T-MultiBootSwitch`), not `RAM:T` itself — an earlier version created
   `RAM:T` directly, which is exactly the path the target's own
   Startup-Sequence wants to create for itself; its own `MakeDir RAM:T`
   line then found it already there and complained (harmless, but
@@ -267,7 +267,7 @@ separate project later if it turns out to be worth it.
 ## Testing
 
 `make test-boot` boots `test/master/` (a minimal skeleton containing just
-the compiled `MultiBoot` binary + `MultiBoot.cfg`) as DH0, alongside two
+the compiled `MultiBootSwitch` binary + `MultiBootSwitch.cfg`) as DH0, alongside two
 full real-WB3.1 targets `test/targets/WB32/` and `test/targets/WB31/`
 (each a full real-WB3.1 install, with a distinguishing marker in
 `S:User-Startup` — real environments, not lightweight synthetic fixtures,
@@ -276,7 +276,7 @@ itself to be present in whichever `C:` is active to interpret a script,
 which minimal fixtures don't have without copying in most of a real
 install anyway).
 
-Config file lives at `test/master/s/MultiBoot.cfg` — exercises a
+Config file lives at `test/master/s/MultiBootSwitch.cfg` — exercises a
 multi-condition `AND` rule (`CHECK=CPU COMPARE=GE VALUE=20 AND
 CHECK=EXEC COMPARE=GE VALUE=47`, confirmed matching in both directions:
 correctly rejected with `kick31.rom` since only the CPU half is true, and
@@ -302,14 +302,14 @@ enough to reach that disk library lookup. A properly-populated 3.2-ready
 target `Libs:` (with real `icon.library`/`workbench.library` copied in)
 would be needed to see this branch reach a clean Workbench too.
 
-**Self-target regression test** (`test/multiboot-selftarget.fs-uae` +
+**Self-target regression test** (`test/multibootswitch-selftarget.fs-uae` +
 `test/selftarget/`): a single real WB3.1 environment whose own label
-(`WB32`) matches its own `MultiBoot.cfg`'s `DEFAULT BOOT=WB32`, with
-`SYS:C/MultiBoot` inserted as line 1 of its *real* Startup-Sequence
+(`WB32`) matches its own `MultiBootSwitch.cfg`'s `DEFAULT BOOT=WB32`, with
+`SYS:C/MultiBootSwitch` inserted as line 1 of its *real* Startup-Sequence
 (SetPatch etc. still follow, unlike the dedicated-dispatcher `test/master/`
 fixture). Confirms the "already there" detection: boots cleanly to a
 normal single-partition Workbench desktop with no recursion/hang — proving
-`MultiBoot` can be dropped into an existing real OS partition directly, not
+`MultiBootSwitch` can be dropped into an existing real OS partition directly, not
 just a separate dedicated dispatcher partition.
 ```
 make test-selftarget

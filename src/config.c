@@ -1,4 +1,4 @@
-/* Config file parser for MultiBoot.cfg -- self-contained (no stdlib) to
+/* Config file parser for MultiBootSwitch.cfg -- self-contained (no stdlib) to
  * match this project's -nostdlib toolchain, small/simple enough not to
  * need reusing DiskPart's heavier script.c parsing machinery.
  */
@@ -18,7 +18,7 @@ extern struct ExecBase *SysBase;
 
 #define MB_LINE_MAX 128
 #define MB_BUF_MAX 2048
-#define MB_TOKEN_MAX (MULTIBOOT_NAME_LEN * 5)
+#define MB_TOKEN_MAX (MULTIBOOTSWITCH_NAME_LEN * 5)
 
 static int ci_eq(const char *a, const char *b) {
 	while (*a && *b) {
@@ -82,13 +82,13 @@ static char *find_eq(char *kv) {
 
 /* Shared comma-list parser, used by both a rule's HIDE= and the top-level
  * PROTECT= line -- same shape, different destination arrays. */
-static void parse_comma_list(char list[][MULTIBOOT_NAME_LEN], unsigned char *count,
+static void parse_comma_list(char list[][MULTIBOOTSWITCH_NAME_LEN], unsigned char *count,
                               unsigned char max, const char *value) {
 	const char *p = value;
 	*count = 0;
 	while (*p && *count < max) {
 		int i = 0;
-		while (*p && *p != ',' && i < MULTIBOOT_NAME_LEN - 1)
+		while (*p && *p != ',' && i < MULTIBOOTSWITCH_NAME_LEN - 1)
 			list[*count][i++] = *p++;
 		list[*count][i] = '\0';
 		(*count)++;
@@ -108,7 +108,7 @@ static void mb_error(int lineNum, const char *msg) {
 	ULONG args[2];
 	args[0] = (ULONG)lineNum;
 	args[1] = (ULONG)msg;
-	VPrintf((CONST_STRPTR)"MultiBoot: SYS:S/MultiBoot.cfg line %ld: %s\n", args);
+	VPrintf((CONST_STRPTR)"MultiBootSwitch: SYS:S/MultiBootSwitch.cfg line %ld: %s\n", args);
 }
 
 /* Check dispatch table: name -> detector function. Adding a new kind of
@@ -269,7 +269,7 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 	struct MB_Condition *cond;
 	unsigned char c;
 
-	if (config->ruleCount >= MULTIBOOT_MAX_RULES) {
+	if (config->ruleCount >= MULTIBOOTSWITCH_MAX_RULES) {
 		mb_error(lineNum, "too many RULE lines, ignoring this one");
 		return;
 	}
@@ -293,7 +293,7 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 		if (ci_eq(kv, "AND")) {
 			/* Commit the condition built so far and start a fresh one,
 			 * as long as there's room for at least one more slot. */
-			if (cond->check[0] && (unsigned)(rule->conditionCount + 1) < MULTIBOOT_MAX_CONDITIONS) {
+			if (cond->check[0] && (unsigned)(rule->conditionCount + 1) < MULTIBOOTSWITCH_MAX_CONDITIONS) {
 				rule->conditionCount++;
 				cond = &rule->conditions[rule->conditionCount];
 				reset_condition(cond);
@@ -316,7 +316,7 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 		else if (ci_eq(kv, "VALUE")) { cond->value = parse_ulong(eq + 1); cond->valueDigits = (unsigned char)digit_count(eq + 1); }
 		else if (ci_eq(kv, "PARAM")) copy_field(cond->param, sizeof(cond->param), eq + 1);
 		else if (ci_eq(kv, "BOOT")) copy_field(rule->boot, sizeof(rule->boot), eq + 1);
-		else if (ci_eq(kv, "HIDE")) parse_comma_list(rule->hide, &rule->hideCount, MULTIBOOT_HIDE_MAX, eq + 1);
+		else if (ci_eq(kv, "HIDE")) parse_comma_list(rule->hide, &rule->hideCount, MULTIBOOTSWITCH_HIDE_MAX, eq + 1);
 		else if (ci_eq(kv, "ASSIGN")) {
 			if (ci_eq(eq + 1, "DH0")) rule->assignDH0 = 1;
 			else mb_error(lineNum, "unknown ASSIGN= target (only DH0 is supported)");
@@ -328,7 +328,7 @@ static void parse_rule_line(struct MB_Config *config, const char *p, int lineNum
 	}
 
 	/* Commit whichever condition was last being built. */
-	if (cond->check[0] && rule->conditionCount < MULTIBOOT_MAX_CONDITIONS)
+	if (cond->check[0] && rule->conditionCount < MULTIBOOTSWITCH_MAX_CONDITIONS)
 		rule->conditionCount++;
 
 	if (rule->conditionCount == 0) {
@@ -368,7 +368,7 @@ static void parse_default_line(struct MB_Config *config, const char *p, int line
 			copy_field(config->defaultBoot, sizeof(config->defaultBoot), eq + 1);
 			config->hasDefault = 1;
 		} else if (ci_eq(kv, "HIDE")) {
-			parse_comma_list(config->defaultHide, &config->defaultHideCount, MULTIBOOT_HIDE_MAX, eq + 1);
+			parse_comma_list(config->defaultHide, &config->defaultHideCount, MULTIBOOTSWITCH_HIDE_MAX, eq + 1);
 		} else if (ci_eq(kv, "ASSIGN")) {
 			if (ci_eq(eq + 1, "DH0")) config->defaultAssignDH0 = 1;
 			else mb_error(lineNum, "unknown ASSIGN= target (only DH0 is supported)");
@@ -400,7 +400,7 @@ static void parse_line(struct MB_Config *config, char *line, int lineNum) {
 	if (eq) {
 		*eq = '\0';
 		if (ci_eq(token, "PROTECT"))
-			parse_comma_list(config->protect, &config->protectCount, MULTIBOOT_HIDE_MAX, eq + 1);
+			parse_comma_list(config->protect, &config->protectCount, MULTIBOOTSWITCH_HIDE_MAX, eq + 1);
 		else
 			mb_error(lineNum, "unknown keyword (expected RULE/DEFAULT/PROTECT=)");
 		return;
@@ -433,7 +433,7 @@ BOOL MB_LoadConfig(struct MB_Config *config) {
 	config->defaultAssignDH0 = 0;
 	config->protectCount = 0;
 
-	fh = Open((CONST_STRPTR)"SYS:S/MultiBoot.cfg", MODE_OLDFILE);
+	fh = Open((CONST_STRPTR)"SYS:S/MultiBootSwitch.cfg", MODE_OLDFILE);
 	if (!fh)
 		return FALSE;
 

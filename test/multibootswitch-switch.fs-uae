@@ -7,11 +7,11 @@ amiga_model = A1200
 governor_warning = 0
 notification_duration = 0
 
-# Master boot partition: contains only MultiBoot itself + MultiBoot.cfg.
-# Its Startup-Sequence is just "C:MultiBoot" -- see test/master/s/.
+# Master boot partition: contains only MultiBootSwitch itself + MultiBootSwitch.cfg.
+# Its Startup-Sequence is just "C:MultiBootSwitch" -- see test/master/s/.
 hard_drive_0_label = MASTER
 
-# Two minimal target skeletons MultiBoot switches between, each just
+# Two minimal target skeletons MultiBootSwitch switches between, each just
 # printing a distinguishing marker from its own Startup-Sequence so the
 # switch can be verified on screen.
 hard_drive_1_label = WB32
