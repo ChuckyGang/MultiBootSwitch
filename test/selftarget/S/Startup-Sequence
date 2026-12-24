@@ -1,12 +1,12 @@
 ; $VER: Startup-Sequence_HardDrive 40.2 (25.2.93)
 ; Startup-Sequence for hard drive systems
 ;
-; MultiBoot self-target test: this partition IS a valid config BOOT=
-; target (see SYS:MultiBoot.cfg), so MultiBoot should detect "already
+; MultiBootSwitch self-target test: this partition IS a valid config BOOT=
+; target (see SYS:MultiBootSwitch.cfg), so MultiBootSwitch should detect "already
 ; here", do nothing, and return -- letting the REST of this real
 ; Startup-Sequence continue normally below (proving no recursion).
-C:Protect C:MultiBoot rwed
-C:MultiBoot
+C:Protect C:MultiBootSwitch rwed
+C:MultiBootSwitch
 
 C:SetPatch QUIET
 

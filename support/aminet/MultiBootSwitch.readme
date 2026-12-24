@@ -1,0 +1,56 @@
+Short:        Picks the boot partition by Kickstart etc.
+Author:       John Hertell (direction), Claude Code (programming)
+Uploader:     chucky@thegang.nu (John Hertell)
+Type:         util/boot
+Version:      @VERSION@
+Architecture: m68k-amigaos >= 2.0.4
+Distribution: Aminet
+
+MultiBootSwitch starts the right AmigaOS partition for the machine as it
+is now.  With both 3.1 and 3.2 installed and a Kickstart switch, for
+example, each Kickstart gets its own Workbench, without going through the
+early startup menu.  The rules are in a small text file.
+
+
+HOW IT WAS MADE
+
+ The code was written by an AI, Claude Code from Anthropic.  The idea and
+ the decisions are John Hertell's.  The source is open, see the address
+ below.
+
+
+WHAT IT DOES
+
+  - Chooses by Kickstart (exec) version, CPU, amount of memory, or whether
+    a device is there and which version it has.  Checks can be combined.
+  - Points SYS:, C:, S:, LIBS:, DEVS:, FONTS: and L: to the chosen
+    partition and goes on with its Startup-Sequence.
+  - Can hide the partitions that are not used, until the next reboot.
+  - If the config file is missing or nothing matches, it changes nothing
+    and the normal boot goes on.  Mistakes in the file are shown with
+    their line number.
+
+
+REQUIREMENTS
+
+ AmigaOS 2.04 or later, any 68k CPU, and two or more AmigaOS partitions.
+
+
+INSTALLATION
+
+ It changes how your Amiga boots, so have a boot floppy or another way to
+ start the machine before you try it.
+
+ 1. Copy MultiBootSwitch to C: of the partition the Amiga boots from.
+ 2. Copy MultiBootSwitch.cfg.example to S:MultiBootSwitch.cfg there, and put in the
+    names of your own partitions.
+ 3. Make this the first line of S:Startup-Sequence there:
+
+       SYS:C/MultiBootSwitch
+
+ README.md explains all the rules.  "MultiBootSwitch ?" shows the version.
+
+
+SOURCE, NEWEST BUILD AND BUG REPORTS
+
+ https://github.com/ChuckyGang/MultiBootSwitch

@@ -1,5 +1,5 @@
 {
-    "program": "out/MultiBoot",
+    "program": "out/MultiBootSwitch",
     "includePath": [ "${workspaceFolder}/src" ],
     "defines": [ "NO_INLINE_STDARG" ]
 }

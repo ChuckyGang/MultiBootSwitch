@@ -1,16 +1,16 @@
-/* MultiBoot - config-driven partition switcher
+/* MultiBootSwitch - config-driven partition switcher
  *
  * Can run either as the sole line of a dedicated dispatcher partition's
- * S:Startup-Sequence ("SYS:C/MultiBoot"), OR as the first line of a real
+ * S:Startup-Sequence ("SYS:C/MultiBootSwitch"), OR as the first line of a real
  * OS partition's own Startup-Sequence (with normal boot content, e.g.
  * SetPatch/LoadWB, continuing after it) -- if the matched rule's target
- * turns out to be the partition already running, MultiBoot does nothing
+ * turns out to be the partition already running, MultiBootSwitch does nothing
  * and returns immediately rather than re-chaining into itself, so the
  * calling Startup-Sequence's own remaining lines just continue normally.
  * This matches the original hand-written technique's "stay put" case
  * (a plain fallthrough, no re-Execute).
  *
- * Reads SYS:S/MultiBoot.cfg, evaluates its rules against detected system
+ * Reads SYS:S/MultiBootSwitch.cfg, evaluates its rules against detected system
  * properties (currently just exec.library version -- see
  * src/config.c's check dispatch table for adding more later). If the
  * matched (or DEFAULT) target is a *different* partition than the one
@@ -86,7 +86,10 @@ static BOOL is_protected(const char *name) {
  * this toolchain's -DNO_INLINE_STDARG build (see README/memory notes);
  * zero-arg Printf() of a plain string is unaffected and was already used
  * elsewhere in this file (the missing-config message below). */
-#define MB_VERSION_LINE "MultiBoot -- built " __DATE__ " " __TIME__ "\n"
+#define MB_VERSION "0.1"
+#define MB_VERDATE "25.12.2026"
+#define MB_VERSION_LINE "MultiBootSwitch " MB_VERSION " -- built " __DATE__ " " __TIME__ "\n"
+__attribute__((used)) static const char verstag[] = "$VER: MultiBootSwitch " MB_VERSION " (" MB_VERDATE ")";
 
 /* GetArgStr() isn't in this SDK's auto-generated clib/dos_protos.h, but
  * it IS a real, callable macro in inline/dos.h (which <proto/dos.h>
@@ -101,7 +104,7 @@ static BOOL wants_version(void) {
 	return args[0] == '?';
 }
 
-/* "MultiBoot debug" enables the diagnostic prints scattered through
+/* "MultiBootSwitch debug" enables the diagnostic prints scattered through
  * switch_to()/main() (what SYS:/S: resolve to at each step, Execute()'s
  * return value, etc) -- added while chasing a real assign/Execute bug on
  * real hardware; kept as an opt-in flag rather than deleted outright,
@@ -120,17 +123,18 @@ static BOOL wants_debug(const char *args) {
 }
 
 static void print_version(void) {
+	(void)*(const volatile char *)verstag;      /* or the linker drops it */
 	Printf(MB_VERSION_LINE);
 	Printf("Config-driven AmigaOS partition switcher\n");
 	Printf("Copyright (c) 2026 John Hertell -- MIT License\n");
-	Printf("Code by Claude (Anthropic) -- github.com/ChuckyGang/MultiBoot\n");
+	Printf("Code by Claude (Anthropic) -- github.com/ChuckyGang/MultiBootSwitch\n");
 }
 
 /* AssignLock() can fail outright against a name that's already assigned
  * to something -- and SYS:/C:/S:/Libs:/Devs:/Fonts:/L: are NOT blank
  * slates when switch_to() runs: Kickstart's own RDB boot-priority process
  * already assigned SYS: (and everything relative to it) to whichever
- * partition actually booted, before MultiBoot's own Startup-Sequence line
+ * partition actually booted, before MultiBootSwitch's own Startup-Sequence line
  * ever ran. Clearing the old assign first (AssignLock(name, 0), the
  * standard AmigaOS removal idiom) is required for AssignLock() to
  * actually replace it -- without this, every assign_to() call here was
@@ -154,7 +158,7 @@ static BOOL assign_to(const char *name, const char *target) {
  * deliberately NOT pointed at "RAM:T" itself. A normal Startup-Sequence's
  * own early lines (typically "MakeDir RAM:T" + "Assign T: RAM:T" near the
  * top) would establish the "real" T: before anything needs it -- but
- * MultiBoot IS that early part of the chain now (either the whole content
+ * MultiBootSwitch IS that early part of the chain now (either the whole content
  * of a dedicated dispatcher partition, or line 1 before the target's own
  * such lines would run), so nothing else does yet, and AmigaDOS's
  * Execute() mechanism (used both by our own chaining Execute() call below
@@ -171,7 +175,7 @@ static BOOL assign_to(const char *name, const char *target) {
  * and complained (harmless, but confirmed on real hardware: real,
  * confusing, avoidable noise on every single switch, not what a normal
  * boot would ever show). Using a private scratch dir instead means the
- * target's own "MakeDir RAM:T" succeeds exactly as it would if MultiBoot
+ * target's own "MakeDir RAM:T" succeeds exactly as it would if MultiBootSwitch
  * had never touched T: at all, and its own later "Assign T: RAM:T" line
  * (if present) simply takes over from this placeholder.
  *
@@ -185,9 +189,9 @@ static BOOL assign_to(const char *name, const char *target) {
  * side effect) and reassigning is simpler and safer than trying to
  * "check first". */
 static void ensure_ram_t(void) {
-	BPTR lock = CreateDir((CONST_STRPTR)"RAM:T-MultiBoot");
+	BPTR lock = CreateDir((CONST_STRPTR)"RAM:T-MultiBootSwitch");
 	if (!lock)
-		lock = Lock((CONST_STRPTR)"RAM:T-MultiBoot", ACCESS_READ); /* already exists */
+		lock = Lock((CONST_STRPTR)"RAM:T-MultiBootSwitch", ACCESS_READ); /* already exists */
 	if (lock) {
 		AssignLock((CONST_STRPTR)"T", (BPTR)0);
 		AssignLock((CONST_STRPTR)"T", lock);
@@ -195,9 +199,9 @@ static void ensure_ram_t(void) {
 }
 
 /* Diagnostic -- prints what a logical name actually resolves to right
- * now. Only active under "MultiBoot debug" (see wants_debug() above). */
+ * now. Only active under "MultiBootSwitch debug" (see wants_debug() above). */
 static void debug_name(const char *label, const char *logicalName) {
-	char resolved[MULTIBOOT_NAME_LEN + 2];
+	char resolved[MULTIBOOTSWITCH_NAME_LEN + 2];
 	BPTR lock;
 	ULONG args[2];
 
@@ -217,22 +221,22 @@ static void debug_name(const char *label, const char *logicalName) {
 	}
 	args[0] = (ULONG)label;
 	args[1] = (ULONG)resolved;
-	VPrintf((CONST_STRPTR)"MultiBoot DEBUG: %s -> '%s'\n", args);
+	VPrintf((CONST_STRPTR)"MultiBootSwitch DEBUG: %s -> '%s'\n", args);
 }
 
 static void switch_to(const char *boot) {
-	char target[MULTIBOOT_NAME_LEN + 1];
+	char target[MULTIBOOTSWITCH_NAME_LEN + 1];
 	int i = 0;
 	ULONG dbgArgs[2];
 
-	while (boot[i] && i < MULTIBOOT_NAME_LEN - 1) { target[i] = boot[i]; i++; }
+	while (boot[i] && i < MULTIBOOTSWITCH_NAME_LEN - 1) { target[i] = boot[i]; i++; }
 	target[i++] = ':';
 	target[i] = '\0';
 
 	if (debugMode) {
 		dbgArgs[0] = (ULONG)boot;
 		dbgArgs[1] = (ULONG)target;
-		VPrintf((CONST_STRPTR)"MultiBoot DEBUG: boot='%s' target='%s'\n", dbgArgs);
+		VPrintf((CONST_STRPTR)"MultiBootSwitch DEBUG: boot='%s' target='%s'\n", dbgArgs);
 	}
 	debug_name("SYS: before switch", "SYS:");
 
@@ -298,10 +302,10 @@ static void assign_dh0(void) {
 int main(void) {
 	const struct MB_Rule *rule;
 	const char *targetBoot = 0;
-	const char *hideList[MULTIBOOT_HIDE_MAX];
+	const char *hideList[MULTIBOOTSWITCH_HIDE_MAX];
 	unsigned char hideCount = 0;
 	BOOL assignDH0 = FALSE;
-	char curVolume[MULTIBOOT_NAME_LEN + 2];
+	char curVolume[MULTIBOOTSWITCH_NAME_LEN + 2];
 	unsigned char h;
 
 	SysBase = *(struct ExecBase **)4UL;
@@ -310,7 +314,7 @@ int main(void) {
 	if (!DOSBase)
 		return RETURN_FAIL;
 
-	/* "MultiBoot ?" prints copyright/build info and does nothing else --
+	/* "MultiBootSwitch ?" prints copyright/build info and does nothing else --
 	 * no config load, no switching, no side effects at all. Checked
 	 * before anything else in main() specifically to guarantee that. */
 	if (wants_version()) {
@@ -336,7 +340,7 @@ int main(void) {
 		/* Missing config is a setup mistake, not a normal "stay put" case
 		 * -- make it visible rather than silently doing nothing, so it
 		 * doesn't look like the tool just isn't working. */
-		Printf("MultiBoot: SYS:S/MultiBoot.cfg not found -- no boot switch applied\n");
+		Printf("MultiBootSwitch: SYS:S/MultiBootSwitch.cfg not found -- no boot switch applied\n");
 	}
 	rule = MB_MatchRule(&config);
 
@@ -394,7 +398,7 @@ int main(void) {
 			 * screen ever being created in the first place, so there's
 			 * nothing left over to clean up: the target's own
 			 * Startup-Sequence (including its own EndCLI/LoadWB, exactly
-			 * like a normal, non-MultiBoot boot) runs to completion in the
+			 * like a normal, non-MultiBootSwitch boot) runs to completion in the
 			 * ORIGINAL screen. */
 			newInput = Open((CONST_STRPTR)"S:Startup-Sequence", MODE_OLDFILE);
 			if (newInput) {
@@ -418,7 +422,7 @@ int main(void) {
 				if (debugMode) {
 					ULONG dbgArgs[1];
 					dbgArgs[0] = (ULONG)execResult;
-					VPrintf((CONST_STRPTR)"MultiBoot DEBUG: Execute() fallback returned %ld\n", dbgArgs);
+					VPrintf((CONST_STRPTR)"MultiBootSwitch DEBUG: Execute() fallback returned %ld\n", dbgArgs);
 				}
 				{
 					struct Process *me = (struct Process *)FindTask(NULL);

@@ -1,3 +1,3 @@
-; MultiBoot switch-test target marker (see the MultiBoot repo).
+; MultiBootSwitch switch-test target marker (see the MultiBootSwitch repo).
 Type S:Marker
 Wait 30 SECS

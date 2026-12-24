@@ -51,10 +51,10 @@ jobs:
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: MultiBoot
+          name: MultiBootSwitch
           path: |
-            out/MultiBoot
-            out/MultiBoot.exe
+            out/MultiBootSwitch
+            out/MultiBootSwitch.exe
           if-no-files-found: error
 
   release:
@@ -71,7 +71,7 @@ jobs:
       - name: Download built binary
         uses: actions/download-artifact@v4
         with:
-          name: MultiBoot
+          name: MultiBootSwitch
           path: out
 
       - name: Set release date
@@ -80,10 +80,10 @@ jobs:
 
       - name: Create LHA archive
         run: |
-          ARCHIVE="MultiBoot-${{ steps.date.outputs.DATE }}.lha"
+          ARCHIVE="MultiBootSwitch-${{ steps.date.outputs.DATE }}.lha"
           python3 support/make_lha.py "$ARCHIVE" \
-            "MultiBoot:out/MultiBoot" \
-            "MultiBoot.cfg.example:test/master/s/MultiBoot.cfg" \
+            "MultiBootSwitch:out/MultiBootSwitch" \
+            "MultiBootSwitch.cfg.example:test/master/s/MultiBootSwitch.cfg" \
             "README.md:README.md"
           ls -lh "$ARCHIVE"
 
@@ -99,7 +99,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release create latest \
-            --title "MultiBoot ${{ steps.date.outputs.DATE }}" \
+            --title "MultiBootSwitch ${{ steps.date.outputs.DATE }}" \
             --notes "Automated build from commit \`${{ github.sha }}\`." \
             --latest \
-            "MultiBoot-${{ steps.date.outputs.DATE }}.lha"
+            "MultiBootSwitch-${{ steps.date.outputs.DATE }}.lha"
