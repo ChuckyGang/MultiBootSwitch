@@ -83,7 +83,7 @@ jobs:
           ARCHIVE="MultiBootSwitch-${{ steps.date.outputs.DATE }}.lha"
           python3 support/make_lha.py "$ARCHIVE" \
             "MultiBootSwitch:out/MultiBootSwitch" \
-            "MultiBootSwitch.cfg.example:test/master/s/MultiBootSwitch.cfg" \
+            "MultiBootSwitch.cfg.example:support/MultiBootSwitch.cfg.example" \
             "README.md:README.md"
           ls -lh "$ARCHIVE"
 

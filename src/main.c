@@ -30,12 +30,16 @@
 #include <workbench/startup.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
+#include <proto/input.h>
+#include <devices/inputevent.h>
+#include <hardware/cia.h>
 
 #include "config.h"
 #include "unmount.h"
 
 struct ExecBase *SysBase;
 struct DosLibrary *DOSBase;
+struct Device *InputBase;
 
 /* Referenced (but never actually set, since this always runs from a CLI
  * Startup-Sequence context) by _start() in support/gcc8_c_support.c --
@@ -86,7 +90,7 @@ static BOOL is_protected(const char *name) {
  * this toolchain's -DNO_INLINE_STDARG build (see README/memory notes);
  * zero-arg Printf() of a plain string is unaffected and was already used
  * elsewhere in this file (the missing-config message below). */
-#define MB_VERSION "0.1"
+#define MB_VERSION "0.2"
 #define MB_VERDATE "25.12.2026"
 #define MB_VERSION_LINE "MultiBootSwitch " MB_VERSION " -- built " __DATE__ " " __TIME__ "\n"
 __attribute__((used)) static const char verstag[] = "$VER: MultiBootSwitch " MB_VERSION " (" MB_VERDATE ")";
@@ -299,6 +303,41 @@ static void assign_dh0(void) {
 	assign_to("DH0", "SYS:");
 }
 
+/* Is any mouse button held down right now? Then the user wants a plain
+ * boot, whatever the rules say.
+ *
+ * input.device knows all three buttons (and USB mice whose driver feeds
+ * it). The left button is also read straight from CIA-A: that works even
+ * if input.device missed the press because the button was already down at
+ * reset, and the line has a real pull-up, so it cannot float. The other
+ * two are deliberately NOT read from POTGOR: they depend on how POTGO is
+ * set up, and a false "pressed" would turn every switch off. */
+static BOOL mouse_button_held(void) {
+	volatile struct CIA *ciaa = (volatile struct CIA *)0xbfe001UL;
+	struct MsgPort *port;
+	struct IOStdReq *req;
+	BOOL held = FALSE;
+
+	if (!(ciaa->ciapra & CIAF_GAMEPORT0))
+		return TRUE;
+
+	port = CreateMsgPort();
+	if (!port)
+		return FALSE;
+	req = (struct IOStdReq *)CreateIORequest(port, sizeof(struct IOStdReq));
+	if (req) {
+		if (OpenDevice((CONST_STRPTR)"input.device", 0, (struct IORequest *)req, 0) == 0) {
+			InputBase = req->io_Device;
+			held = (PeekQualifier() & (IEQUALIFIER_LEFTBUTTON
+			        | IEQUALIFIER_RBUTTON | IEQUALIFIER_MIDBUTTON)) != 0;
+			CloseDevice((struct IORequest *)req);
+		}
+		DeleteIORequest((APTR)req);
+	}
+	DeleteMsgPort(port);
+	return held;
+}
+
 int main(void) {
 	const struct MB_Rule *rule;
 	const char *targetBoot = 0;
@@ -323,6 +362,15 @@ int main(void) {
 		return RETURN_OK;
 	}
 	debugMode = wants_debug((const char *)GetArgStr());
+
+	/* Before the config is even read, so it is also a way out of a bad
+	 * config. Nothing is assigned or hidden: the calling
+	 * Startup-Sequence just goes on with its next line. */
+	if (mouse_button_held()) {
+		Printf("MultiBootSwitch: mouse button held -- boot switch skipped\n");
+		CloseLibrary((struct Library *)DOSBase);
+		return RETURN_OK;
+	}
 
 	/* What partition are we actually running from right now? Needed to
 	 * detect "the matched target is where we already are" before doing

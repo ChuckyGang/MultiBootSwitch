@@ -35,6 +35,25 @@ before and after the assign, and (only if the `Execute()` fallback path
 is taken — see below) its return value. Silent by default; only useful
 when tracking down a similar assign/chaining issue on a different setup.
 
+### Skipping it for one boot
+
+Hold down any mouse button (left, right or middle) while the Amiga boots,
+until `MultiBootSwitch: mouse button held -- boot switch skipped` appears.
+MultiBootSwitch then does nothing at all: the config file is not read, no
+rule or `DEFAULT` is used, nothing is assigned or hidden, and the partition
+the Amiga booted from goes on with the rest of its own
+`Startup-Sequence`. This is also the way out if a rule sends you to a
+partition that does not boot.
+
+- Hold only **one** button. Both together at power-on opens the Kickstart
+  early startup menu, as always.
+- The button must be down at the moment MultiBootSwitch runs; a short
+  click earlier does not count. Let go once the text is shown, since a held
+  button can pause output in the Shell window.
+- The boot partition needs a normal `Startup-Sequence` after the
+  MultiBootSwitch line. On a partition that holds only MultiBootSwitch
+  there is nothing to go on with, and you end up in a Shell.
+
 ## How it works
 
 `SYS:C/MultiBootSwitch` needs to be a line in the boot partition's
@@ -135,6 +154,9 @@ config problem must never break the boot. But it's also never *silent*:
   but you'll always know exactly where and what.
 
 ## Config file: `SYS:S/MultiBootSwitch.cfg`
+
+Start from `MultiBootSwitch.cfg.example`: it lists every option with a
+comment and an example you can switch on by removing the `;`.
 
 ```
 ; MultiBootSwitch.cfg - rules evaluated top-to-bottom, first match wins

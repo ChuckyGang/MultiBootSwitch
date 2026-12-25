@@ -1,9 +1,110 @@
-; MultiBootSwitch.cfg - goes in S: of the partition the Amiga boots from.
-; Rules are read from the top, the first one that matches is used.
-; Change WB31 and WB32 to the names of your own partitions.
+; MultiBootSwitch.cfg
 ;
+; Goes in S: of the partition the Amiga boots from.
+; Everything after a ; is a comment.  To use one of the examples below,
+; remove the ; in front of it and change the names to your own partitions.
+;
+; Hold down a mouse button while booting to skip all of this once.
+
+
+; ======================================================================
+;  ACTIVE RULES - change WB31 and WB32 to the names of your partitions
+; ======================================================================
 ; Kickstart 3.2 (exec 47) or newer starts WB32, older ones start WB31.
 ; The partition that is not used is hidden until the next reboot.
+
 RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31
 RULE CHECK=EXEC COMPARE=LT VALUE=47 BOOT=WB31 HIDE=WB32
 DEFAULT BOOT=WB31
+
+
+; ======================================================================
+;  HOW A RULE IS WRITTEN
+; ======================================================================
+; RULE CHECK=what PARAM=device COMPARE=how VALUE=number BOOT=partition
+;      HIDE=partition,partition ASSIGN=DH0
+;
+; All on ONE line (at most 250 characters).  Upper or lower case does not
+; matter.  Rules are read from the top, and the first one that matches is
+; used, so put the most special rule first.  At most 16 rules.
+;
+; CHECK=    What to look at, see the list below.                (needed)
+; BOOT=     Partition to start.                                 (needed)
+; COMPARE=  How to compare with VALUE.  Left out: EQ.
+; VALUE=    The number to compare with.  Left out: 1.
+; PARAM=    Name of a device, only for DEVICE and DEVVER.
+; HIDE=     Partitions to hide until the next reboot, at most 4, with a
+;           comma and no space between them.
+; ASSIGN=   DH0 is the only choice: DH0: then points to the partition in
+;           BOOT=.  Left out: DH0: is not touched.
+; AND       Joins several checks, at most 4.  All of them must match.
+;
+; Partition names: use the volume name shown on Workbench (WB32), not the
+; device name (DH1), and no colon.  Names with a space do not work.
+
+
+; ======================================================================
+;  COMPARE= - all choices
+; ======================================================================
+; EQ   equal to VALUE
+; GE   VALUE or higher
+; GT   higher than VALUE
+; LE   VALUE or lower
+; LT   lower than VALUE
+
+
+; ======================================================================
+;  CHECK= - all choices, with an example of each
+; ======================================================================
+
+; EXEC - version of exec.library, which tells the Kickstart:
+;        37 = 2.04/2.05   39 = 3.0   40 = 3.1   45 = 3.1 with OS 3.9 update
+;        46 = 3.1.4       47 = 3.2
+;RULE CHECK=EXEC COMPARE=EQ VALUE=40 BOOT=WB31
+
+; CPU - 0, 10, 20, 30, 40 or 60 for 68000, 68010 ... 68060.
+;       A 68060 can show up as 40 this early in the boot, so use GE 40.
+;RULE CHECK=CPU COMPARE=GE VALUE=30 BOOT=WB32
+
+; RAM - all memory, chip and fast together, in KB (1 MB = 1024).
+;       The system keeps a little for itself, so go a bit below the real
+;       size: 8000 rather than 8192 for 8 MB.
+;RULE CHECK=RAM COMPARE=GE VALUE=8000 BOOT=WB32
+
+; DEVICE - 1 if the device in PARAM= is there and its unit 0 opens, else 0.
+;          Without COMPARE and VALUE it means "is there".
+;RULE CHECK=DEVICE PARAM=gvpscsi.device BOOT=WB32
+;          With VALUE=0 it means "is not there".
+;RULE CHECK=DEVICE PARAM=gvpscsi.device VALUE=0 BOOT=WB31
+
+; DEVVER - version of the device in PARAM=, 0 if it is not there.
+;          Version * 1000 + revision: 40.12 is written 40012.
+;          One or two digits mean a whole version: 41 is the same as 41000.
+;RULE CHECK=DEVVER PARAM=scsi.device COMPARE=GT VALUE=40012 BOOT=WB32
+
+
+; ======================================================================
+;  MORE EXAMPLES
+; ======================================================================
+
+; Two checks, both must match: 68030 or better AND Kickstart 3.2.
+;RULE CHECK=CPU COMPARE=GE VALUE=30 AND CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32
+
+; Hide two partitions and point DH0: to the one that is started.
+;RULE CHECK=EXEC COMPARE=GE VALUE=47 BOOT=WB32 HIDE=WB31,Games ASSIGN=DH0
+
+
+; ======================================================================
+;  DEFAULT - used when no rule matches
+; ======================================================================
+; Takes BOOT= (needed), HIDE= and ASSIGN=DH0, same as in a rule.  Use only
+; one DEFAULT line.  Without it, and with no rule that matches, nothing is
+; changed and the Amiga boots as usual.
+;DEFAULT BOOT=WB31 HIDE=WB32,Games ASSIGN=DH0
+
+
+; ======================================================================
+;  PROTECT - partitions that are never hidden
+; ======================================================================
+; Wins over every HIDE= above.  At most 4 names, all on one PROTECT line.
+;PROTECT=Work,Data

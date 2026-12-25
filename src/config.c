@@ -16,8 +16,8 @@
 
 extern struct ExecBase *SysBase;
 
-#define MB_LINE_MAX 128
-#define MB_BUF_MAX 2048
+#define MB_LINE_MAX 256
+#define MB_BUF_MAX 16384 /* the commented example alone is over 4 KB */
 #define MB_TOKEN_MAX (MULTIBOOTSWITCH_NAME_LEN * 5)
 
 static int ci_eq(const char *a, const char *b) {
@@ -442,6 +442,8 @@ BOOL MB_LoadConfig(struct MB_Config *config) {
 	if (n <= 0)
 		return TRUE; /* file exists but is empty -- not "missing" */
 	buf[n] = '\0';
+	if (n == MB_BUF_MAX - 1)
+		Printf("MultiBootSwitch: SYS:S/MultiBootSwitch.cfg is over 16 KB, the end is not read\n");
 
 	p = buf;
 	lineNum = 0;
@@ -454,6 +456,11 @@ BOOL MB_LoadConfig(struct MB_Config *config) {
 			p++;
 		}
 		line[i] = '\0';
+		if (*p && *p != '\n') {
+			/* Drop the rest, or it would be read as a line of its own. */
+			mb_error(lineNum, "line is too long, the end is not read");
+			while (*p && *p != '\n') p++;
+		}
 		if (*p == '\n') p++;
 		parse_line(config, line, lineNum);
 	}
