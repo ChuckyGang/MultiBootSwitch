@@ -1,4 +1,4 @@
-Short:        Picks the boot partition by Kickstart etc.
+Short:        Picks the boot partition by Kickstart
 Author:       John Hertell (direction), Claude Code (programming)
 Uploader:     chucky@thegang.nu (John Hertell)
 Type:         util/boot
@@ -26,6 +26,8 @@ WHAT IT DOES
   - Points SYS:, C:, S:, LIBS:, DEVS:, FONTS: and L: to the chosen
     partition and goes on with its Startup-Sequence.
   - Can hide the partitions that are not used, until the next reboot.
+  - Hold down a mouse button while booting to skip it: no rules are used
+    and the normal boot goes on.
   - If the config file is missing or nothing matches, it changes nothing
     and the normal boot goes on.  Mistakes in the file are shown with
     their line number.
@@ -48,7 +50,17 @@ INSTALLATION
 
        SYS:C/MultiBootSwitch
 
- README.md explains all the rules.  "MultiBootSwitch ?" shows the version.
+ The example file lists every option with a comment.  README.md has more.
+ "MultiBootSwitch ?" shows the version.
+
+
+
+CHANGES
+
+ 0.2  Hold down a mouse button while booting to skip MultiBootSwitch.
+      The example config file shows every option.
+      Config lines can be up to 255 characters and the file up to 16 KB.
+ 0.1  First version on Aminet.
 
 
 SOURCE, NEWEST BUILD AND BUG REPORTS
