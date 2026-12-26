@@ -57,6 +57,10 @@ INSTALLATION
 
 CHANGES
 
+ 0.3  With Kickstart 3.2 or newer, the boot could end at an empty Workbench
+      screen when the boot partition had an older workbench.library or
+      icon.library than the chosen one.
+      Typing MultiBootSwitch in a Shell should no longer crash.
  0.2  Hold down a mouse button while booting to skip MultiBootSwitch.
       The example config file shows every option.
       Config lines can be up to 255 characters and the file up to 16 KB.

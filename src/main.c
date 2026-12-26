@@ -93,8 +93,8 @@ static BOOL is_protected(const char *name) {
  * this toolchain's -DNO_INLINE_STDARG build (see README/memory notes);
  * zero-arg Printf() of a plain string is unaffected and was already used
  * elsewhere in this file (the missing-config message below). */
-#define MB_VERSION "0.2"
-#define MB_VERDATE "25.12.2026"
+#define MB_VERSION "0.3"
+#define MB_VERDATE "26.12.2026"
 #define MB_VERSION_LINE "MultiBootSwitch " MB_VERSION " -- built " __DATE__ " " __TIME__ "\n"
 __attribute__((used)) static const char verstag[] = "$VER: MultiBootSwitch " MB_VERSION " (" MB_VERDATE ")";
 
