@@ -258,6 +258,15 @@ separate project later if it turns out to be worth it.
   principle hit the same issue —
   not yet observed in practice, but worth knowing if `DH0:` reassignment
   ever silently fails on a real system.
+- **Kickstart 3.2 and newer: `workbench.library` and `icon.library`.**
+  Up to 3.1 these are in ROM. From 3.2 on, the ROM only has small stubs
+  that load both from `LIBS:` of the partition the Amiga *booted from*,
+  before its `Startup-Sequence` runs. If that partition has older ones, the
+  target's `LoadWB` fails with `invalid resident library` and the boot ends
+  at an empty Workbench screen. MultiBootSwitch therefore takes both out of
+  the system's module table before it goes on to the target, which then
+  loads its own. The memory they use is not given back until the next
+  reboot. Libraries made resident with `LoadModule` are left alone.
 - Assign set matches the proven hand-written technique
   (`SYS/C/S/Libs/Devs/Fonts/L`, plus `DH0` when `ASSIGN=DH0` opts in — see
   `ASSIGN=` above) — not extended to `Locale:`/`Classes:`/`Prefs:` etc,

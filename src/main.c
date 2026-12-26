@@ -25,6 +25,9 @@
  */
 #include <exec/types.h>
 #include <exec/execbase.h>
+#include <exec/lists.h>
+#include <exec/memory.h>
+#include <exec/resident.h>
 #include <dos/dos.h>
 #include <dos/dosextens.h>
 #include <workbench/startup.h>
@@ -228,6 +231,103 @@ static void debug_name(const char *label, const char *logicalName) {
 	VPrintf((CONST_STRPTR)"MultiBootSwitch DEBUG: %s -> '%s'\n", args);
 }
 
+/* Finds a module in one of exec's module tables (ResModules, KickTagPtr):
+ * pointers to Resident structures, ended by 0, where an entry with bit 31
+ * set is the address at which the table goes on. Returns the entry, or 0. */
+static ULONG *find_module_entry(APTR table, const struct Resident *res) {
+	ULONG *p = (ULONG *)table;
+
+	while (p && *p) {
+		if (*p & 0x80000000UL)
+			p = (ULONG *)(*p & 0x7fffffffUL);
+		else if (*p == (ULONG)res)
+			return p;
+		else
+			p++;
+	}
+	return 0;
+}
+
+/* Takes the boot partition's workbench.library and icon.library out of the
+ * system, so that the target gets its own.
+ *
+ * Up to 3.1 both are in ROM. From Kickstart 3.2 (exec 47) the ROM only has
+ * small stubs, which load the real files from LIBS: of the partition the
+ * Amiga booted from -- before its Startup-Sequence, so before we run -- and
+ * put them in the stubs' place in ResModules. The first OpenLibrary() then
+ * starts them from there, without looking in LIBS: again. If they are older
+ * than what the target wants, its LoadWB stops with "invalid resident
+ * library", the EndCLI after it closes the window, and all that is left is
+ * an empty Workbench screen.
+ *
+ * At boot neither has been started yet, so it is enough to take them out of
+ * ResModules: the entry is turned into a link to the one after it, which is
+ * how exec's tables skip something. One that was started already is also
+ * taken out of the library list. It is unlinked, not freed: whoever uses it
+ * can go on doing so. Such nodes go into a list of their own that is never
+ * freed, because a later expunge would Remove() them once more, and that
+ * must hit valid links. */
+static void drop_boot_libraries(void) {
+	static const char *const names[2] = { "workbench.library", "icon.library" };
+	struct Library *lib[2];
+	ULONG *entry[2];
+	struct List *parked;
+	int i;
+
+	if (SysBase->LibNode.lib_Version < 47)
+		return;
+	parked = (struct List *)AllocMem(sizeof(struct List), MEMF_PUBLIC | MEMF_CLEAR);
+	if (!parked)
+		return;
+	parked->lh_Head = (struct Node *)&parked->lh_Tail;
+	parked->lh_TailPred = (struct Node *)&parked->lh_Head;
+
+	Forbid();
+	for (i = 0; i < 2; i++) {
+		struct Resident *res = FindResident((CONST_STRPTR)names[i]);
+
+		lib[i] = (struct Library *)FindName(&SysBase->LibList, (CONST_STRPTR)names[i]);
+		entry[i] = 0;
+		if (res && find_module_entry(SysBase->KickTagPtr, res)) {
+			/* Made resident on purpose (LoadModule): leave it. */
+			lib[i] = 0;
+			continue;
+		}
+		/* Only what came from disk, never what is in ROM. */
+		if (lib[i] && !TypeOfMem(lib[i]->lib_IdString))
+			lib[i] = 0;
+		if (res && TypeOfMem(res))
+			entry[i] = find_module_entry(SysBase->ResModules, res);
+	}
+	/* Workbench already running (started by hand, not at boot)? Then
+	 * leave both alone. */
+	if (lib[0] && lib[0]->lib_OpenCnt) {
+		lib[0] = lib[1] = 0;
+		entry[0] = entry[1] = 0;
+	}
+	for (i = 0; i < 2; i++) {
+		if (entry[i])
+			*entry[i] = 0x80000000UL | (ULONG)(entry[i] + 1);
+		if (lib[i]) {
+			Remove(&lib[i]->lib_Node);
+			AddTail(parked, &lib[i]->lib_Node);
+		}
+	}
+	Permit();
+
+	if (debugMode) {
+		for (i = 0; i < 2; i++) {
+			ULONG args[3];
+			args[0] = (ULONG)names[i];
+			args[1] = (ULONG)(entry[i] ? "dropped" : "kept");
+			args[2] = (ULONG)(lib[i] ? "dropped" : "none to drop");
+			VPrintf((CONST_STRPTR)"MultiBootSwitch DEBUG: boot partition's %s: module %s, library %s\n", args);
+		}
+	}
+	if (!lib[0] && !lib[1])
+		FreeMem(parked, sizeof(struct List));
+}
+
 static void switch_to(const char *boot) {
 	char target[MULTIBOOTSWITCH_NAME_LEN + 1];
 	int i = 0;
@@ -254,6 +354,7 @@ static void switch_to(const char *boot) {
 	assign_to("Fonts", "SYS:Fonts");
 	assign_to("L", "SYS:L");
 	ensure_ram_t();
+	drop_boot_libraries();
 
 	/* Move our own current directory to RAM: before trying to shadow/hide
 	 * the old partition below -- our own CLI process still holding a
@@ -454,7 +555,11 @@ int main(void) {
 				struct CommandLineInterface *cli =
 					(struct CommandLineInterface *)BADDR(me->pr_CLI);
 				if (cli) {
-					if (cli->cli_CurrentInput)
+					/* Typed by hand in a Shell there is no script: the
+					 * current input is then the Shell's own console,
+					 * which it still needs. Closing that crashed it. */
+					if (cli->cli_CurrentInput
+					    && cli->cli_CurrentInput != cli->cli_StandardInput)
 						Close(cli->cli_CurrentInput);
 					cli->cli_CurrentInput = newInput;
 				} else {
