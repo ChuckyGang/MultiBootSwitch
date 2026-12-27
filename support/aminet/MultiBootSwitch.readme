@@ -54,6 +54,16 @@ INSTALLATION
  "MultiBootSwitch ?" shows the version.
 
 
+GETTING A HIDDEN PARTITION BACK
+
+ Type this in a Shell, with the device name of the partition:
+
+    DiskChange DH1:
+
+ Its icon is back on Workbench until the next reboot.  "Info" lists the
+ device names.  If you only need the files, they can be used from the Shell
+ even while the partition is hidden, for example "List DH1:".
+
 
 CHANGES
 

@@ -208,8 +208,8 @@ PROTECT=WB32,MASTER
       version.
 - `HIDE=` is a comma-separated list of volume names to remove from the DOS
   device list after switching (optional, per-rule) — reappears on the
-  next real reboot. Deliberately does **not** ask permission via
-  `ACTION_DIE` first (unlike the internal `DH0:` shadow-assign) — this
+  next real reboot, or with `DiskChange` (see below). Deliberately does
+  **not** ask permission via `ACTION_DIE` first (unlike the internal `DH0:` shadow-assign) — this
   runs so early in boot (right after the Kickstart banner, before even
   `SetPatch`) that nothing should legitimately have the volume open yet,
   and real-hardware testing found `ACTION_DIE` persistently declining for
@@ -219,6 +219,14 @@ PROTECT=WB32,MASTER
   confirmed on real hardware to backfire for a hard-drive partition:
   something still tries to access an inhibited volume and triggers a
   blocking "Please replace volume" requester, worse than doing nothing.)
+  - **To get a hidden partition back without rebooting**, type
+    `DiskChange WB32:` in a Shell. Its icon returns to the desktop until
+    the next reboot; `SYS:` does not change.
+  - Use the *device* name here, which can differ from the volume name:
+    `DiskChange DH1:` if the partition is called that. `Info` lists both.
+  - Hiding removes only the volume's name; the partition stays mounted. So
+    its files can be used from the Shell all the time, by device name:
+    `List WB32:`.
 - `PROTECT=name1,name2` (top-level, not per-rule) — these are **never**
   auto-hidden by any rule's `HIDE=`, regardless of which rule matches. A
   persistent safety net independent of any single rule's config, so a
