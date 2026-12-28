@@ -206,8 +206,12 @@ PROTECT=WB32,MASTER
       satisfies. To detect "newer than my specific stock revision", type
       the full combined number (e.g. `VALUE=40012`), not the bare major
       version.
-- `HIDE=` is a comma-separated list of volume names to remove from the DOS
-  device list after switching (optional, per-rule) — reappears on the
+- `HIDE=` is a comma-separated list of partitions to hide from Workbench
+  after switching (optional, per-rule), given by **device name** (`WB31`,
+  `DH1`; `Info` lists them under "Unit"), whatever their volumes are called.
+  A volume name works too, if no device has that name. `BOOT=` and
+  `PROTECT=` take the same names. Only the volume is taken out of the DOS
+  list, never the device. It reappears on the
   next real reboot, or with `DiskChange` (see below). Deliberately does
   **not** ask permission via `ACTION_DIE` first (unlike the internal `DH0:` shadow-assign) — this
   runs so early in boot (right after the Kickstart banner, before even

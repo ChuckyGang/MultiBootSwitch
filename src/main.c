@@ -78,10 +78,14 @@ static int names_match(const char *a, const char *b) {
  * boot environment remembering to run "Stack NNNN" first. */
 static struct MB_Config config;
 
+/* Compares handlers as well as names: one line may give the device name and
+ * the other the volume name of the same partition. */
 static BOOL is_protected(const char *name) {
+	struct MsgPort *task = MB_FindHandler(name);
 	unsigned char i;
 	for (i = 0; i < config.protectCount; i++)
-		if (names_match(name, config.protect[i]))
+		if (names_match(name, config.protect[i])
+		    || (task && task == MB_FindHandler(config.protect[i])))
 			return TRUE;
 	return FALSE;
 }
@@ -93,8 +97,8 @@ static BOOL is_protected(const char *name) {
  * this toolchain's -DNO_INLINE_STDARG build (see README/memory notes);
  * zero-arg Printf() of a plain string is unaffected and was already used
  * elsewhere in this file (the missing-config message below). */
-#define MB_VERSION "0.3"
-#define MB_VERDATE "26.12.2026"
+#define MB_VERSION "0.4"
+#define MB_VERDATE "28.12.2026"
 #define MB_VERSION_LINE "MultiBootSwitch " MB_VERSION " -- built " __DATE__ " " __TIME__ "\n"
 __attribute__((used)) static const char verstag[] = "$VER: MultiBootSwitch " MB_VERSION " (" MB_VERDATE ")";
 
@@ -446,6 +450,7 @@ int main(void) {
 	unsigned char hideCount = 0;
 	BOOL assignDH0 = FALSE;
 	char curVolume[MULTIBOOTSWITCH_NAME_LEN + 2];
+	struct MsgPort *curHandler = 0;
 	unsigned char h;
 
 	SysBase = *(struct ExecBase **)4UL;
@@ -481,6 +486,7 @@ int main(void) {
 		BPTR curLock = Lock((CONST_STRPTR)"SYS:", ACCESS_READ);
 		if (curLock) {
 			NameFromLock(curLock, (STRPTR)curVolume, sizeof(curVolume) - 1);
+			curHandler = ((struct FileLock *)BADDR(curLock))->fl_Task;
 			UnLock(curLock);
 		}
 	}
@@ -507,7 +513,18 @@ int main(void) {
 	/* else: no config / no match / no default -- nothing to do. */
 
 	if (targetBoot) {
-		BOOL alreadyThere = curVolume[0] && names_match(curVolume, targetBoot);
+		/* BOOT= can be a device name (WB31) while SYS: gives the volume
+		 * name (Workbench3.1), so compare the handlers too. Missing this
+		 * would start our own Startup-Sequence over and over. */
+		BOOL alreadyThere = (curVolume[0] && names_match(curVolume, targetBoot))
+			|| (curHandler && curHandler == MB_FindHandler(targetBoot));
+
+		if (debugMode) {
+			ULONG args[2];
+			args[0] = (ULONG)(rule ? "RULE" : "DEFAULT");
+			args[1] = (ULONG)targetBoot;
+			VPrintf((CONST_STRPTR)"MultiBootSwitch DEBUG: using %s with BOOT=%s\n", args);
+		}
 
 		if (!alreadyThere)
 			switch_to(targetBoot);
@@ -516,8 +533,16 @@ int main(void) {
 			assign_dh0();
 
 		for (h = 0; h < hideCount; h++) {
+			const char *result = "protected, not hidden";
+
 			if (!is_protected(hideList[h]))
-				MB_HideDevice(hideList[h]);
+				result = MB_HideDevice(hideList[h]) ? "hidden" : "not found";
+			if (debugMode) {
+				ULONG args[2];
+				args[0] = (ULONG)hideList[h];
+				args[1] = (ULONG)result;
+				VPrintf((CONST_STRPTR)"MultiBootSwitch DEBUG: HIDE %s: %s\n", args);
+			}
 		}
 
 		if (!alreadyThere) {

@@ -76,18 +76,63 @@ BOOL MB_UnmountDevice(const char *name) {
  * volume yet, and ACTION_DIE was observed persistently declining for
  * unknown reasons anyway (5 retries, identical refusal every time --
  * see the RemDosEntry note in MB_UnmountDevice above). Once the entry is
- * fully gone, nothing can poll it and trigger the requester either. */
-BOOL MB_HideDevice(const char *name) {
+ * fully gone, nothing can poll it and trigger the requester either.
+ *
+ * The name in the config is normally the DEVICE name (WB31), but the icon
+ * belongs to the VOLUME, which can be called something else (Workbench3.1).
+ * Both entries point to the same handler, so that is how the volume is
+ * found. The device entry must stay: removing it does not hide anything,
+ * and DiskChange needs it to bring the volume back. */
+struct MsgPort *MB_FindHandler(const char *name) {
 	struct DosList *dl, *de;
+	struct MsgPort *task = NULL;
 
 	if (!name || !name[0])
-		return FALSE;
+		return NULL;
 
-	dl = LockDosList(MB_DOSLIST_CLASSES | LDF_WRITE);
-	de = FindDosEntry(dl, (CONST_STRPTR)name, MB_DOSLIST_CLASSES);
+	dl = LockDosList(MB_DOSLIST_CLASSES | LDF_READ);
+	de = FindDosEntry(dl, (CONST_STRPTR)name, LDF_DEVICES);
+	if (!de)
+		de = FindDosEntry(dl, (CONST_STRPTR)name, LDF_VOLUMES);
 	if (de)
-		RemDosEntry(de);
-	UnLockDosList(MB_DOSLIST_CLASSES | LDF_WRITE);
+		task = de->dol_Task;
+	UnLockDosList(MB_DOSLIST_CLASSES | LDF_READ);
+	return task;
+}
 
-	return TRUE;
+/* Removes every volume entry that belongs to this handler. */
+static BOOL remove_volumes(struct MsgPort *task) {
+	struct DosList *dl, *de;
+	BOOL removed = FALSE;
+
+	dl = LockDosList(LDF_VOLUMES | LDF_WRITE);
+	de = NextDosEntry(dl, LDF_VOLUMES);
+	while (de) {
+		/* Step on first: a removed entry has no next one. */
+		struct DosList *next = NextDosEntry(de, LDF_VOLUMES);
+		if (de->dol_Task == task) {
+			RemDosEntry(de);
+			removed = TRUE;
+		}
+		de = next;
+	}
+	UnLockDosList(LDF_VOLUMES | LDF_WRITE);
+	return removed;
+}
+
+BOOL MB_HideDevice(const char *name) {
+	/* The packet carries a BCPL pointer, so this must be long aligned. */
+	static struct InfoData info __attribute__((aligned(4)));
+	struct MsgPort *task = MB_FindHandler(name);
+
+	if (!task)
+		return FALSE;
+	if (remove_volumes(task))
+		return TRUE;
+
+	/* No volume yet: the handler may still be starting. It answers this
+	 * harmless question (the one Info asks) only when it is up, so look
+	 * once more after that. */
+	DoPkt(task, ACTION_DISK_INFO, MKBADDR(&info), 0, 0, 0, 0);
+	return remove_volumes(task);
 }

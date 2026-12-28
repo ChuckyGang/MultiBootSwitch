@@ -45,7 +45,7 @@ INSTALLATION
 
  1. Copy MultiBootSwitch to C: of the partition the Amiga boots from.
  2. Copy MultiBootSwitch.cfg.example to S:MultiBootSwitch.cfg there, and put in the
-    names of your own partitions.
+    device names of your own partitions ("Info" lists them).
  3. Make this the first line of S:Startup-Sequence there:
 
        SYS:C/MultiBootSwitch
@@ -67,6 +67,12 @@ GETTING A HIDDEN PARTITION BACK
 
 CHANGES
 
+ 0.4  HIDE= and PROTECT= take the device name of a partition (DH1), whatever
+      its disk is called.  Before, a device name in HIDE= left the icon on
+      Workbench.  Volume names still work.
+      BOOT= with the device name of the partition already running no longer
+      starts its Startup-Sequence over and over.
+      "MultiBootSwitch debug" shows the rule used and what was hidden.
  0.3  With Kickstart 3.2 or newer, the boot could end at an empty Workbench
       screen when the boot partition had an older workbench.library or
       icon.library than the chosen one.

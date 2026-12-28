@@ -39,12 +39,13 @@ DEFAULT BOOT=WB31
 ;           BOOT=.  Left out: DH0: is not touched.
 ; AND       Joins several checks, at most 4.  All of them must match.
 ;
-; Partition names: use the volume name shown on Workbench (WB32), not the
-; device name (DH1), and no colon.  Names with a space do not work.
+; Partition names: use the DEVICE name (WB32, DH1), without a colon.  Info
+; lists them under "Unit".  What the disk is called on Workbench does not
+; matter.  (That volume name works too, if it has no space in it.)
 ;
 ; To get a hidden partition back without a reboot, type this in a Shell:
 ;      DiskChange DH1:
-; Here it is the DEVICE name, with a colon.  Info lists the device names.
+; This is the device name too, but here with a colon.
 ; The icon is back until the next reboot.  If you only need the files, they
 ; can be used from the Shell even while it is hidden:  List DH1:
 
