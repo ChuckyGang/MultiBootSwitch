@@ -309,6 +309,17 @@ separate project later if it turns out to be worth it.
 
 ## Testing
 
+**The tests need your own Workbench 3.1.** Its files are copyrighted and not
+part of this repository. Before running them, put these in place (git
+ignores all of them):
+
+- `test/targets/WB31/` and `test/targets/WB32/`: a Workbench 3.1
+  installation in each.
+- `test/selftarget/`: one more, with `MultiBootSwitch` in `C/`,
+  `SYS:C/MultiBootSwitch` as line 1 of `S/Startup-Sequence`, and
+  `DEFAULT BOOT=WB32` in `S/MultiBootSwitch.cfg`.
+- `test/master/c/Protect`: the `Protect` command from Workbench's `C/`.
+
 `make test-boot` boots `test/master/` (a minimal skeleton containing just
 the compiled `MultiBootSwitch` binary + `MultiBootSwitch.cfg`) as DH0, alongside two
 full real-WB3.1 targets `test/targets/WB32/` and `test/targets/WB31/`

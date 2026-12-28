@@ -44,6 +44,7 @@ all: $(program)
 # two minimal target skeletons test/targets/WB32 and test/targets/WB31, so
 # the Assign-based partition switch + hide-other-partition logic can be
 # verified end to end. See README.md and test/multibootswitch-switch.fs-uae.
+# The Workbench files are not in git: README.md says what to supply.
 test-boot: $(program)
 	@mkdir -p test/master/c
 	@cp $(program).exe test/master/c/MultiBootSwitch

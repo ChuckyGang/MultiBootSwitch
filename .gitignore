@@ -1,4 +1,9 @@
 obj/
 out/
-test/master/c/MultiBootSwitch
 test/master/mbdebug.txt*
+
+# Workbench files for the emulator tests. They are copyrighted: never commit
+# them. README.md says what goes where.
+test/targets/
+test/selftarget/
+test/master/c/
